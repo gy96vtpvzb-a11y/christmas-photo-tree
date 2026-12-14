@@ -1,0 +1,2835 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>Merry Christmas</title>
+  <script>
+// Main controls. Color channels run from 0 to 1; animation cues are in seconds.
+const SETTINGS = Object.freeze({
+  treeParticles: 76500,
+  lowerCanopyParticles: 29800,
+  upperCanopyParticles: 17800,
+  groundParticles: 14600,
+  garlandParticles: 2480,
+  garlandTurns: 5.85,
+  garlandStreams: 7,
+  garlandFlowSpeed: 0.052, // Fraction of the spiral traversed per second.
+  rotationSpeed: 0.087, // Radians per second.
+  dustColor: [0.49, 0.67, 0.88],
+  silverColor: [0.84, 0.93, 1.00],
+  whiteColor: [0.98, 0.99, 1.00],
+  champagneColor: [1.00, 0.86, 0.66],
+  festiveRed: [1.00, 0.21, 0.29],
+  festiveGold: [1.00, 0.75, 0.31],
+  bloomThreshold: 0.20,
+  bloomStrength: 1.53,
+  maxRenderHeight: 1080,
+  phases: { firstTouch: .78, secondTouch: 1.62, ribbonStart: 1.62, ribbonEnd: 6.80, crown: 7.25, decor: 7.38, title: 8.05 },
+});
+  </script>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    body { display: grid; place-items: center; }
+    .stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      width: min(100vw, calc(100dvh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      isolation: isolate;
+      container-type: inline-size;
+    }
+    .stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+    #arctic { z-index: 0; }
+    #scene { z-index: 1; mix-blend-mode: screen; }
+    #accents { z-index: 3; pointer-events: none; }
+  </style>
+  <style>
+  .winter-code {
+    position: absolute;
+    z-index: 0;
+    inset: 10.5% auto 18% 3.2%;
+    width: 25%;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    mask-image: linear-gradient(transparent, #000 14%, #000 76%, transparent);
+    color: #333d48;
+  }
+
+  .winter-code-scroll {
+    mask-image: linear-gradient(to right, #000 76%, transparent);
+    animation: winter-code-drift 84s linear infinite;
+  }
+
+  .winter-code pre {
+    margin: 0;
+    padding: 0 0 2.8em;
+    font-family: Consolas, "SFMono-Regular", Menlo, "DejaVu Sans Mono", monospace;
+    font-size: clamp(2px, .68cqw, 19px);
+    font-weight: 400;
+    line-height: 1.62;
+    tab-size: 4;
+  }
+
+  .winter-code .keyword { color: #3b526d; }
+  .winter-code .function { color: #43566e; }
+  .winter-code .number { color: #3e4959; }
+  .winter-code .comment { color: #2a3642; }
+
+  @keyframes winter-code-drift {
+    to { transform: translateY(-50%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .winter-code-scroll { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <main class="stage" role="img" aria-label="A glowing five-pointed star bounces on a frozen lake and draws a Christmas tree beneath the aurora. Merry Christmas.">
+    <canvas id="arctic" aria-hidden="true"></canvas>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div class="winter-code" aria-hidden="true">
+  <div class="winter-code-scroll">
+<pre><span class="keyword">from</span> math <span class="keyword">import</span> cos, exp, pi, sin
+
+<span class="comment"># Gather a small light from the dark.</span>
+<span class="keyword">def</span> <span class="function">ember</span>(speed, angle, age):
+    reach = <span class="number">1</span> - exp(-<span class="number">1.6</span> * age)
+    x = speed * cos(angle) * reach
+    y = speed * sin(angle) * reach
+    <span class="keyword">return</span> x, y + <span class="number">0.14</span> * age ** <span class="number">2</span>
+
+<span class="keyword">def</span> <span class="function">bloom</span>(distance, radius):
+    falloff = distance / radius
+    <span class="keyword">return</span> exp(-falloff ** <span class="number">2</span>)
+
+<span class="keyword">def</span> <span class="function">starlight</span>(angle, time):
+    pulse = <span class="number">0.86</span> + <span class="number">0.14</span> * cos(time)
+    rays = abs(cos(<span class="number">4</span> * angle))
+    <span class="keyword">return</span> pulse * rays ** <span class="number">12</span>
+
+<span class="keyword">def</span> <span class="function">garland</span>(height, time):
+    turn = <span class="number">10</span> * pi * height
+    phase = turn + time * <span class="number">0.25</span>
+    radius = <span class="number">1</span> - height
+    <span class="keyword">return</span> radius * cos(phase), height
+
+<span class="keyword">def</span> <span class="function">snowflake</span>(index, time, height):
+    drift = sin(index + time * <span class="number">0.18</span>)
+    fall = (index + time * <span class="number">0.03</span>) % <span class="number">1</span>
+    <span class="keyword">return</span> drift, height * fall
+
+<span class="keyword">def</span> <span class="function">shimmer</span>(seed, time):
+    wave = <span class="number">0.5</span> + <span class="number">0.5</span> * sin(seed + time)
+    <span class="keyword">return</span> <span class="number">0.2</span> + <span class="number">0.8</span> * wave ** <span class="number">6</span>
+
+<span class="keyword">def</span> <span class="function">ripple</span>(angle, time):
+    <span class="keyword">return</span> <span class="number">1</span> + <span class="number">0.02</span> * sin(<span class="number">3</span> * angle - time)
+
+<span class="comment"># A quieter sky for the winter lights.</span>
+</pre>
+<pre><span class="keyword">from</span> math <span class="keyword">import</span> cos, exp, pi, sin
+
+<span class="comment"># Gather a small light from the dark.</span>
+<span class="keyword">def</span> <span class="function">ember</span>(speed, angle, age):
+    reach = <span class="number">1</span> - exp(-<span class="number">1.6</span> * age)
+    x = speed * cos(angle) * reach
+    y = speed * sin(angle) * reach
+    <span class="keyword">return</span> x, y + <span class="number">0.14</span> * age ** <span class="number">2</span>
+
+<span class="keyword">def</span> <span class="function">bloom</span>(distance, radius):
+    falloff = distance / radius
+    <span class="keyword">return</span> exp(-falloff ** <span class="number">2</span>)
+
+<span class="keyword">def</span> <span class="function">starlight</span>(angle, time):
+    pulse = <span class="number">0.86</span> + <span class="number">0.14</span> * cos(time)
+    rays = abs(cos(<span class="number">4</span> * angle))
+    <span class="keyword">return</span> pulse * rays ** <span class="number">12</span>
+
+<span class="keyword">def</span> <span class="function">garland</span>(height, time):
+    turn = <span class="number">10</span> * pi * height
+    phase = turn + time * <span class="number">0.25</span>
+    radius = <span class="number">1</span> - height
+    <span class="keyword">return</span> radius * cos(phase), height
+
+<span class="keyword">def</span> <span class="function">snowflake</span>(index, time, height):
+    drift = sin(index + time * <span class="number">0.18</span>)
+    fall = (index + time * <span class="number">0.03</span>) % <span class="number">1</span>
+    <span class="keyword">return</span> drift, height * fall
+
+<span class="keyword">def</span> <span class="function">shimmer</span>(seed, time):
+    wave = <span class="number">0.5</span> + <span class="number">0.5</span> * sin(seed + time)
+    <span class="keyword">return</span> <span class="number">0.2</span> + <span class="number">0.8</span> * wave ** <span class="number">6</span>
+
+<span class="keyword">def</span> <span class="function">ripple</span>(angle, time):
+    <span class="keyword">return</span> <span class="number">1</span> + <span class="number">0.02</span> * sin(<span class="number">3</span> * angle - time)
+
+<span class="comment"># A quieter sky for the winter lights.</span>
+</pre>
+  </div>
+</div>
+    <canvas id="accents" aria-hidden="true"></canvas>
+  </main>
+  <script>
+  'use strict';
+const TAU = 2 * Math.PI;
+const TREE_HEIGHT = 2.54;
+const TREE_RADIUS = 1.29;
+const TREE_TAPER = 0.84;
+const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
+const mix = (a, b, t) => a + (b - a) * t;
+function smooth(low, high, value) {
+  const fraction = clamp((value - low) / (high - low));
+  return fraction * fraction * (3 - 2 * fraction);
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function makeTree(count, lowerCount = 0, upperCount = 0) {
+  const random = seededRandom(181224);
+  const total = count + lowerCount + upperCount;
+  const data = new Float32Array(total * 10);
+  const branches = [];
+  for (let tier = 0; tier < 13; tier++) {
+    const height = .018 + tier * .071;
+    const branchCount = Math.round(19 - tier * 1.12);
+    for (let index = 0; index < branchCount; index++) {
+      const angle = (index + (random() - .5) * .73) * TAU / branchCount + tier * 1.41;
+      const tip = height + (random() - .5) * .034;
+      const radius = TREE_RADIUS * (1 - height) ** TREE_TAPER * (.86 + .17 * random());
+      // Store branch direction and curvature once, then distribute needles along it.
+      branches.push({ tip, radius, angle, bend: .10 + .09 * random() });
+    }
+  }
+
+  for (let index = 0; index < total; index++) {
+    const canopyFill = index >= count;
+    const upperFill = index >= count + lowerCount;
+    const onBranch = !canopyFill && random() < .82;
+    let x, y, z;
+    if (onBranch) {
+      const branch = branches[Math.floor(random() * branches.length)];
+      const length = .24 + .76 * random() ** .73;
+      const along = branch.radius * length;
+      const spread = branch.radius * (.70 - length * .56);
+      const side = (random() + random() - 1) * spread * .52;
+      const tuft = (random() + random() - 1) * spread * .092;
+      const angle = branch.angle + (1 - length) * .22 * Math.sin(branch.angle * 3);
+      x = Math.cos(angle) * along - Math.sin(angle) * side;
+      z = Math.sin(angle) * along + Math.cos(angle) * side;
+      const raisedTip = .020 * Math.pow(length, 5);
+      y = TREE_HEIGHT * (branch.tip + branch.bend * (1 - length) ** 1.6 + raisedTip) + tuft;
+    } else if (canopyFill) {
+      // The upper fill falls off toward the apex to keep a well-defined taper.
+      const level = random();
+      const height = upperFill ? .490 + .464 * (1 - (1 - level) ** .69) : .012 + .55 * level ** .82;
+      const angle = random() * TAU;
+      const envelope = TREE_RADIUS * (1 - height) ** TREE_TAPER;
+      const pocket = random() < .65 ? .64 + .30 * random() ** .84 : .20 + .57 * Math.sqrt(random());
+      const grain = .976 + .023 * Math.sin(angle * 9 + height * 49);
+      const radius = envelope * pocket * grain;
+      x = Math.cos(angle) * radius;
+      z = Math.sin(angle) * radius;
+      y = height * TREE_HEIGHT;
+    } else {
+      const height = random() < .30 ? random() : 1 - random() ** .65;
+      const angle = random() * TAU;
+      const halo = .75 + .307 * random() ** .72;
+      const texture = 1 + .055 * Math.sin(height * 26 * Math.PI + Math.sin(angle * 3) * .8);
+      const radius = TREE_RADIUS * (1 - height) ** TREE_TAPER * halo * texture;
+      x = Math.cos(angle) * radius;
+      z = Math.sin(angle) * radius;
+      y = TREE_HEIGHT * height;
+    }
+
+    // The opening cloud travels around the base before it rises into the branches.
+    let approach = random() * TAU;
+    if (index % 3 === 0) {
+      approach = Math.floor(approach / TAU * 3) * TAU / 3 + (random() + random() - 1) * .73;
+    }
+    const reach = canopyFill ? .32 + 1.36 * random() ** .82 : .38 + 1.96 * random() ** .88;
+    const fromX = Math.cos(approach) * reach;
+    const fromY = -.021 + Math.sin(approach * 2) * .087 + .40 * random() ** 2.2;
+    const fromZ = Math.sin(approach) * reach;
+    const lightType = random();
+    const lamp = !canopyFill && lightType < .012;
+    const glint = lamp && random() < .09;
+    const mist = lightType > .987 && onBranch;
+    const festive = onBranch && lightType > .920 && lightType < .945;
+    const size = lamp ? (glint ? 7.0 : 2.0 + random() * 2.20) : .91 + random() ** 1.90 * 1.52;
+    const canopyLight = upperFill ? .88 : onBranch || canopyFill ? 1 : .79;
+    const luminance = lamp ? .65 + random() * .39 : (.19 + random() ** 1.48 * .60) * canopyLight;
+    const seed = random();
+    let kind = 0;
+    if (lamp) kind = glint ? 2 : 1;
+    if (mist) kind = 3;
+    if (festive) kind = lightType < .933 ? 4 : 5;
+    data.set([x, y, z, fromX, fromY, fromZ,
+      mist ? 11 + size * 8.3 : festive ? 1.60 + size * .88 : size * (upperFill ? .93 : 1),
+      mist ? .025 + .080 * luminance : festive ? .52 + .43 * seed : luminance, seed, kind], index * 10);
+  }
+  return data;
+}
+
+function makeRings(count) {
+  const random = seededRandom(447452);
+  const radii = [1.43, 1.80, 2.29, 2.84];
+  const data = new Float32Array(count * 5);
+  for (let index = 0; index < count; index++) {
+    const ring = index % radii.length;
+    let theta = random() * TAU;
+    if (index % 5 === 0) theta = Math.floor(theta / TAU * 9) * TAU / 9 + (random() + random() - 1) * .18;
+    const spread = (random() + random() + random() - 1.5) * (0.027 + 0.007 * ring);
+    const band = index % 5 === 0 ? spread : spread * .50;
+    data.set([theta, radii[ring] + band, ring, 0.79 + Math.pow(random(), 2.1) * 1.62, random()], index * 5);
+  }
+  return data;
+}
+
+function makeGarlandMesh() {
+  const samples = 1080;
+  const data = new Float32Array((samples + 1) * 4);
+  for (let index = 0; index <= samples; index++) {
+    data.set([index / samples, -1, index / samples, 1], index * 4);
+  }
+  return data;
+}
+
+function makeGarlandDust(count, streams) {
+  const random = seededRandom(401827);
+  const tailDots = 66;
+  const data = new Float32Array((count + streams * tailDots) * 4);
+  for (let index = 0; index < count; index++) {
+    const drift = (random() + random() - 1) * 1.12;
+    const style = index % 3 === 0 ? 2 : 0;
+    data.set([random(), drift, random(), style], index * 4);
+  }
+
+  // Each stream shares one moving head. The other points fan out into its short tail.
+  for (let stream = 0; stream < streams; stream++) {
+    const phase = (stream + .13 * Math.sin(stream * 9.1)) / streams;
+    const style = stream % 3 === 1 ? 4 : 3;
+    for (let index = 0; index < tailDots; index++) {
+      const delay = index === 0 ? 0 : .0015 + .036 * random() ** 1.42;
+      data.set([phase, delay, random(), style], (count + stream * tailDots + index) * 4);
+    }
+  }
+  return data;
+}
+
+// The star, particle tree, ribbon and ice light use one camera projection.
+const cameraGLSL = `
+  const float TAU = 6.28318530718;
+  const float TREE_HEIGHT = ${TREE_HEIGHT.toFixed(2)};
+  const float TREE_RADIUS = ${TREE_RADIUS.toFixed(2)};
+  const float TREE_TAPER = ${TREE_TAPER.toFixed(2)};
+  uniform float uTime;
+  uniform float uRotation;
+  uniform float uAspect;
+  uniform float uPixels;
+  uniform vec4 uViewOrientation;
+  uniform vec3 uViewFrame;
+
+  vec3 turn(vec3 position, float angle) {
+    float cs = cos(angle), sn = sin(angle);
+    return vec3(position.x * cs - position.z * sn, position.y, position.z * cs + position.x * sn);
+  }
+
+  float viewDepth(vec3 position) {
+    return position.z * uViewOrientation.x + position.x * uViewOrientation.y;
+  }
+
+  vec3 project(vec3 position) {
+    float viewX = position.x * uViewOrientation.x - position.z * uViewOrientation.y;
+    float depth = viewDepth(position);
+    float height = position.y - .62;
+    float viewY = height * uViewOrientation.z - depth * uViewOrientation.w;
+    float viewZ = depth * uViewOrientation.z + height * uViewOrientation.w;
+    float scale = uViewFrame.x / (1.0 - .078 * uViewFrame.x * viewZ);
+    return vec3(viewX * .50 * scale / uAspect + uViewFrame.y, viewY * .50 * scale - .318 + uViewFrame.z, scale);
+  }
+`;
+
+const pointFragment = `#version 300 es
+  precision highp float;
+  in vec3 vColor;
+  in float vKind;
+  out vec4 outputColor;
+
+  void main() {
+    vec2 offset = abs(gl_PointCoord * 2.0 - 1.0);
+    float distance2 = dot(offset, offset);
+    float core = exp(-2.85 * distance2) * (1.0 - smoothstep(.47, 1.0, distance2));
+    if (vKind > 1.5 && vKind < 2.5) {
+      float arms = exp(-min(offset.x, offset.y) * 19.0) * exp(-max(offset.x, offset.y) * 2.35);
+      core = exp(-8.0 * distance2) + arms * .72 * (1.0 - smoothstep(.64, 1.0, max(offset.x, offset.y)));
+    }
+    outputColor = vec4(vColor * core, 1.0);
+  }
+`;
+
+const treeVertex = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec3 aPosition;
+  layout(location = 1) in vec3 aOrigin;
+  layout(location = 2) in vec4 aStyle;
+  uniform float uGrowth;
+  uniform vec3 uDust;
+  uniform vec3 uSilver;
+  uniform vec3 uWhite;
+  uniform vec3 uFestiveRed;
+  uniform vec3 uFestiveGold;
+  out vec3 vColor;
+  out float vKind;
+  ${cameraGLSL}
+
+  void main() {
+    float seed = aStyle.z;
+    float height = clamp(aPosition.y / TREE_HEIGHT, 0.0, 1.0);
+    vec3 target = turn(aPosition, uRotation);
+    target.xz *= 1.0 + .007 * sin(uTime * .93 + target.y * 3.1);
+    float gather = 1.0;
+    float opening = 1.0;
+    vec3 position = target;
+    if (uGrowth < 1.15) {
+      float wake = uGrowth - height + (seed - .5) * .056;
+      opening = smoothstep(-.029, .066, wake);
+      gather = smoothstep(-.034, .096, wake);
+      vec3 scattered = turn(aOrigin, uTime * .69 - gather);
+      vec3 approach = target;
+      approach.xz = target.xz * (1.06 + .12 * seed) + scattered.xz * .092;
+      approach.y -= .043 + .138 * seed;
+      position = mix(approach, target, gather);
+      position.y += sin(gather * 3.14159265) * (.019 + .069 * seed);
+    }
+    vec3 p = project(position);
+    gl_Position = vec4(p.xy, 0.0, 1.0);
+
+    float depth = viewDepth(target);
+    float nearSide = smoothstep(-1.05, .96, depth);
+    float edge = .64 + .36 * smoothstep(-.18, .21, depth);
+    float breathing = .93 + .07 * sin(uTime * 1.13 + target.y * 1.85);
+    float flicker = .60 + .40 * pow(.5 + .5 * sin(seed * 127.0 + uTime * (1.22 + 4.5 * seed)), 2.0);
+    float festive = step(3.5, aStyle.w);
+    float mist = step(2.5, aStyle.w) - festive;
+    float bulb = step(.5, aStyle.w) - step(2.5, aStyle.w);
+    float sparkle = pow(.5 + .5 * sin(seed * 352.0 + uTime * (2.25 + 4.6 * seed)), 7.0);
+    float light = aStyle.y * mix(.49 + .59 * nearSide, .57 + .43 * edge, bulb)
+      * (.55 + .45 * gather) * mix(flicker, .39 + .91 * sparkle, bulb)
+      * opening * breathing;
+    float folds = sin(aPosition.y * 18.0 + 1.7 * sin(aPosition.x * 11.0 + aPosition.z * 8.0))
+      * sin(aPosition.z * 7.0 + aPosition.x * 8.0 - aPosition.y * 12.0);
+    float frost = smoothstep(.16, .82, folds);
+    light *= mix(1.0 + .50 * frost, (.57 + .65 * frost) * gather, mist);
+    light *= 1.0 + .145 * (1.0 - smoothstep(.16, .60, height)) * gather;
+    float colorMix = clamp(seed * .63 + nearSide * .38, 0.0, 1.0);
+    vec3 silver = mix(uDust, uSilver, colorMix);
+    vec3 accent = mix(uFestiveRed, uFestiveGold, step(4.5, aStyle.w));
+    float accentOn = festive * smoothstep(.66, 1.11, uGrowth);
+    vColor = mix(mix(silver, uWhite, bulb), accent, accentOn) * light;
+    vKind = aStyle.w;
+    gl_PointSize = max(.9, aStyle.x * uPixels * p.z * mix(1.07, .91 + .28 * sparkle, bulb));
+  }
+`;
+
+const ringVertex = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec4 aRing;
+  layout(location = 1) in float aSeed;
+  uniform vec3 uDust;
+  uniform vec3 uSilver;
+  uniform float uRibbonStart;
+  out vec3 vColor;
+  out float vKind;
+  ${cameraGLSL}
+
+  void main() {
+    float level = aRing.z;
+    float theta = aRing.x + uTime * (.100 - level * .057) + level * .83;
+    float ripple = sin(uTime * 1.51 - level * .88 + .55 * sin(theta * 3.0));
+    float r = aRing.y + ripple * (.014 + level * .006) + sin(theta * 6.0 + level * 2.8) * .009;
+    float lift = sin(theta * 3.0 + uTime * 1.1 - level * .8) * .013 + (aSeed - .5) * .028;
+    vec3 position = vec3(cos(theta) * r, lift - .018, sin(theta) * r);
+    vec3 p = project(position);
+    gl_Position = vec4(p.xy, 0.0, 1.0);
+    gl_PointSize = max(.85, aRing.w * uPixels * p.z);
+
+    float current = pow(.5 + .5 * cos(2.0 * theta + level * 1.46 + uTime * .34 + .36 * sin(theta * 7.0)), 4.3);
+    float thread = .19 + .61 * current + .24 * pow(aSeed, 7.0);
+    float fade = smoothstep(uRibbonStart + .90 + level * .24, uRibbonStart + 3.65 + level * .25, uTime);
+    float side = .66 + .34 * smoothstep(-.8, 1.2, viewDepth(position));
+    vColor = mix(uDust, uSilver, .32 + aSeed * .60) * thread * fade * side * (.83 + .17 * ripple);
+    vKind = 0.0;
+  }
+`;
+
+const garlandGLSL = `
+  uniform float uTurns;
+  uniform float uLaunchLift;
+
+  vec3 garland(float along, float across) {
+    float h = mix(.009, .994, along);
+    float angle = along * TAU * uTurns + 1.11 + uRotation * .87;
+    float bend = 1.0 + .027 * sin(along * 39.0) + .013 * sin(angle * 3.0 - along * 12.0);
+    float radius = (TREE_RADIUS * pow(1.0 - h, TREE_TAPER) + mix(.185, .016, along)) * bend;
+    radius += across * mix(.021, .004, along);
+    float halfWidth = .0065 + .026 * pow(1.0 - along, .76);
+    float lift = (sin(angle + .77) * .038 + cos(along * 21.0) * .035) * (1.0 - along);
+    float jump = uLaunchLift * sin(3.14159265 * clamp(along / .164, 0.0, 1.0));
+    return vec3(cos(angle) * radius, TREE_HEIGHT * h + lift + jump + halfWidth * across, sin(angle) * radius);
+  }
+
+  vec3 beadLine(float along, float across) {
+    float h = mix(.034, .981, along);
+    float angle = along * TAU * 8.50 - .84 + uRotation;
+    float scallop = pow(.5 + .5 * cos(angle * 3.0 + 1.30), 1.5);
+    float radius = (TREE_RADIUS * pow(1.0 - h, TREE_TAPER) + .016) * (1.0 + .057 * sin(angle * 4.0));
+    float y = TREE_HEIGHT * h - (.100 * scallop - .016 * across) * (1.0 - h);
+    return vec3(cos(angle) * radius, y, sin(angle) * radius);
+  }
+
+  float frontLight(vec3 position, float along) {
+    float radius = length(position.xz);
+    float nearSide = viewDepth(position) / max(radius, .03);
+    return mix(.30 + .70 * smoothstep(-.55, .59, nearSide), .88, smoothstep(.91, 1.0, along));
+  }
+`;
+
+const garlandVertex = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec2 aRibbon;
+  out float vAlong;
+  out float vAcross;
+  out float vNear;
+  ${cameraGLSL}
+  ${garlandGLSL}
+
+  void main() {
+    vec3 position = garland(aRibbon.x, aRibbon.y);
+    gl_Position = vec4(project(position).xy, 0.0, 1.0);
+    vAlong = aRibbon.x;
+    vAcross = aRibbon.y;
+    vNear = frontLight(position, aRibbon.x);
+  }
+`;
+
+const garlandFragment = `#version 300 es
+  precision highp float;
+  in float vAlong;
+  in float vAcross;
+  in float vNear;
+  uniform float uTime;
+  uniform float uLit;
+  uniform vec3 uDust;
+  uniform vec3 uSilver;
+  uniform vec3 uWhite;
+  out vec4 outputColor;
+
+  void main() {
+    float reveal = smoothstep(0.0, .009, uLit - vAlong);
+    float tip = exp(-pow((uLit - vAlong) * 44.0, 2.0)) * (1.0 - smoothstep(.97, 1.02, uLit));
+    float crest = vAcross + .12 + .045 * sin(vAlong * 219.0 - uTime * 2.4);
+    float core = exp(-29.0 * crest * crest) * 1.04;
+    float fabric = exp(-5.3 * pow(vAcross - .10, 2.0)) * .15;
+    float flow = pow(.5 + .5 * cos(vAlong * 108.0 - uTime * 6.9 + sin(vAlong * 94.0)), 9.0);
+    float taper = smoothstep(0.0, .019, vAlong) * (1.0 - .52 * smoothstep(.975, 1.0, vAlong));
+    float light = (core + fabric) * (.88 + .13 * flow + .49 * tip)
+      * vNear * reveal * taper * (1.0 - smoothstep(.73, 1.0, abs(vAcross)));
+    vec3 color = mix(uSilver, uWhite, clamp(core, 0.0, 1.0));
+    outputColor = vec4(mix(uDust, color, .72 + .26 * core) * light, 1.0);
+  }
+`;
+
+const garlandDustVertex = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec4 aStyle;
+  uniform float uLit;
+  uniform float uFlowSpeed;
+  uniform vec3 uSilver;
+  uniform vec3 uWhite;
+  uniform vec3 uChampagne;
+  out vec3 vColor;
+  out float vKind;
+  ${cameraGLSL}
+  ${garlandGLSL}
+
+  float visiblePart(float along) {
+    return smoothstep(0.0, .019, uLit - along) * smoothstep(.003, .036, along)
+      * (1.0 - smoothstep(.960, .999, along));
+  }
+
+  void drawStream() {
+    float delay = aStyle.y;
+    float seed = aStyle.z;
+    float head = 1.0 - step(.0004, delay);
+    float life = 1.0 - smoothstep(.004, .037, delay);
+    float along = fract(aStyle.x + uFlowSpeed * uTime) - delay;
+    float flutter = sin(seed * 125.0 + uTime * (3.0 + 3.0 * seed));
+    float across = -.10 + flutter * (.05 + 11.0 * delay);
+    vec3 position = garland(clamp(along, 0.0, 1.0), across);
+    vec3 p = project(position);
+    gl_Position = vec4(p.xy, 0.0, 1.0);
+    float light = mix((.35 + .49 * seed) * life, 1.43 + .14 * flutter, head);
+    vec3 tone = mix(vec3(.59, .88, 1.0), uChampagne * vec3(1.0, .93, .72), step(3.5, aStyle.w));
+    float depth = mix(.22, 1.0, frontLight(position, along));
+    vColor = mix(tone, uWhite, head * .23) * light * visiblePart(along) * depth;
+    vKind = 0.0;
+    gl_PointSize = max(.85, uPixels * p.z * mix(.93 + 2.00 * seed * life, 10.7 + .70 * flutter, head));
+  }
+
+  void main() {
+    if (aStyle.w > 2.5) {
+      drawStream();
+      return;
+    }
+    float seed = aStyle.z;
+    float beads = step(1.5, aStyle.w);
+    float along = fract(aStyle.x + uTime * (.021 + .023 * seed) * (1.0 - beads));
+    float across = aStyle.y + .09 * sin(seed * 70.0 + uTime * 2.0);
+    vec3 position = beads > .5 ? beadLine(along, across) : garland(along, across);
+    vec3 p = project(position);
+    gl_Position = vec4(p.xy, 0.0, 1.0);
+    float glimmer = pow(.5 + .5 * sin(seed * 137.0 + uTime * 2.35 + along * 12.0), 3.6);
+    gl_PointSize = max(.9, uPixels * p.z * (.80 + 1.48 * seed));
+    vec3 color = mix(uSilver, uChampagne, beads * (.48 + .47 * seed));
+    float light = mix(.10 + .29 * glimmer, .35 + .46 * glimmer, beads);
+    vColor = color * light * visiblePart(along) * frontLight(position, along);
+    vKind = 0.0;
+  }
+`;
+
+const lakeVertex = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec4 aStyle;
+  layout(location = 1) in vec3 aTouch;
+  uniform vec4 uStarPosition;
+  uniform vec3 uSilver;
+  uniform vec3 uWhite;
+  out vec3 vColor;
+  out float vKind;
+  ${cameraGLSL}
+
+  void main() {
+    float angle = aStyle.x;
+    float seed = aStyle.w;
+    float age = uTime - aTouch.z;
+    vec3 world;
+    float glow;
+    float size;
+    if (aStyle.z > 1.5) {
+      // A quiet scatter of reflected light on the surface directly beneath the star.
+      float depth = aStyle.y;
+      float height = uStarPosition.y;
+      vec2 footprint = vec2(.075 + height * .27, .23 + height * .43);
+      vec2 offset = vec2(cos(angle), sin(angle)) * footprint * depth;
+      world = vec3(uStarPosition.x + offset.x, .008 + seed * .006, uStarPosition.z + offset.y);
+      float sparkle = .74 + .26 * sin(uTime * 4.5 + 93.0 * seed);
+      glow = .29 * uStarPosition.w * (1.0 - smoothstep(.12, .77, height))
+        * (1.0 - smoothstep(.09, 1.0, depth)) * (.20 + .80 * seed) * sparkle;
+      size = .90 + 1.78 * seed;
+    } else {
+      float wave = clamp(age / .76, 0.0, 1.0);
+      float radius = .032 + .71 * sqrt(wave) + aStyle.y;
+      radius += .022 * sin(angle * 5.0 + seed * 1.85) * wave - aStyle.z * (.024 + .062 * wave);
+      world = vec3(aTouch.x + cos(angle) * radius, .011 + seed * .012, aTouch.y + sin(angle) * radius);
+      glow = step(0.0, age) * (.28 + .72 * smoothstep(0.0, .061, age)) * (1.0 - smoothstep(.14, .76, age));
+      glow *= (.36 + .43 * seed) * (1.0 - .57 * aStyle.z) * (.79 + .21 * sin(angle * 4.0 + seed * 3.0));
+      size = .94 + 1.40 * seed;
+    }
+    vec3 p = project(world);
+    gl_Position = vec4(p.xy, 0.0, 1.0);
+    gl_PointSize = max(.85, size * uPixels * p.z);
+    vColor = mix(uSilver, uWhite, .21 + .52 * seed) * glow;
+    vKind = 0.0;
+  }
+`;
+
+const fullScreenVertex = `#version 300 es
+  precision highp float;
+  out vec2 vUv;
+
+  void main() {
+    vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    vUv = corner;
+    gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
+
+const extractFragment = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uSource;
+  uniform vec2 uTexel;
+  uniform float uThreshold;
+  out vec4 outputColor;
+
+  vec3 highlights(vec2 uv) {
+    vec3 color = texture(uSource, uv).rgb;
+    float intensity = max(max(color.r, color.g), color.b);
+    return color * smoothstep(uThreshold, uThreshold + .34, intensity);
+  }
+
+  void main() {
+    vec2 d = uTexel * 1.02;
+    vec3 light = highlights(vUv) * .28;
+    light += highlights(vUv + vec2(d.x, d.y)) * .18;
+    light += highlights(vUv + vec2(d.x, -d.y)) * .18;
+    light += highlights(vUv + vec2(-d.x, d.y)) * .18;
+    light += highlights(vUv - d) * .18;
+    outputColor = vec4(light, 1.0);
+  }
+`;
+
+const blurFragment = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uSource;
+  uniform vec2 uStep;
+  out vec4 outputColor;
+
+  void main() {
+    vec3 light = texture(uSource, vUv).rgb * .2280;
+    light += (texture(uSource, vUv + uStep * 1.41).rgb + texture(uSource, vUv - uStep * 1.41).rgb) * .2900;
+    light += (texture(uSource, vUv + uStep * 3.28).rgb + texture(uSource, vUv - uStep * 3.28).rgb) * .0820;
+    light += (texture(uSource, vUv + uStep * 5.30).rgb + texture(uSource, vUv - uStep * 5.30).rgb) * .0140;
+    outputColor = vec4(light, 1.0);
+  }
+`;
+
+const compositeFragment = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uSource;
+  uniform sampler2D uBloom;
+  uniform float uStrength;
+  uniform float uTime;
+  out vec4 outputColor;
+
+  void main() {
+    vec3 sharp = texture(uSource, vUv).rgb;
+    vec3 halo = texture(uBloom, vUv).rgb * vec3(.64, .82, 1.0) * uStrength;
+    vec2 center = (vUv - vec2(.50, .43)) * vec2(3.2, 2.24);
+    float field = exp(-dot(center, center) * 1.85) * (.74 + .26 * smoothstep(0.0, 3.5, uTime));
+    vec3 black = vec3(.009, .014, .020) * field;
+    outputColor = vec4(min(black + sharp + halo, vec3(1.0)), 1.0);
+  }
+`;
+
+function createProgram(gl, vertexCode, fragmentCode, uniforms) {
+  function compile(type, code) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const reason = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(reason);
+    }
+    return shader;
+  }
+  const vertex = compile(gl.VERTEX_SHADER, vertexCode);
+  const fragment = compile(gl.FRAGMENT_SHADER, fragmentCode);
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const reason = gl.getProgramInfoLog(program);
+    gl.deleteProgram(program);
+    throw new Error(reason);
+  }
+  const locations = Object.fromEntries(uniforms.map((name) => [name, gl.getUniformLocation(program, name)]));
+  return { program, locations };
+}
+
+function createGeometry(gl, data, layout) {
+  const vao = gl.createVertexArray();
+  const buffer = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const stride = layout.reduce((sum, size) => sum + size, 0);
+  let offset = 0;
+  layout.forEach((size, location) => {
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset * 4);
+    offset += size;
+  });
+  gl.bindVertexArray(null);
+  return { vao, count: data.length / stride };
+}
+
+function createTarget(gl, width, height) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    gl.deleteFramebuffer(framebuffer);
+    gl.deleteTexture(texture);
+    throw new Error('Unable to create the glow framebuffer.');
+  }
+  return { framebuffer, texture, width, height };
+}
+
+function createWebGLScene(canvas, particles, rings) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+  if (!gl) return null;
+
+  const common = ['uTime', 'uRotation', 'uAspect', 'uPixels', 'uViewOrientation', 'uViewFrame', 'uDust', 'uSilver', 'uWhite'];
+  const tree = createProgram(gl, treeVertex, pointFragment, [...common, 'uGrowth', 'uFestiveRed', 'uFestiveGold']);
+  const floor = createProgram(gl, ringVertex, pointFragment, [...common, 'uRibbonStart']);
+  const band = createProgram(gl, garlandVertex, garlandFragment, [...common, 'uLit', 'uTurns', 'uLaunchLift']);
+  const threads = createProgram(gl, garlandDustVertex, pointFragment, [...common, 'uLit', 'uTurns', 'uLaunchLift', 'uChampagne', 'uFlowSpeed']);
+  const lake = createProgram(gl, lakeVertex, pointFragment, [...common, 'uStarPosition']);
+  const extract = createProgram(gl, fullScreenVertex, extractFragment, ['uSource', 'uTexel', 'uThreshold']);
+  const blur = createProgram(gl, fullScreenVertex, blurFragment, ['uSource', 'uStep']);
+  const composite = createProgram(gl, fullScreenVertex, compositeFragment, ['uSource', 'uBloom', 'uStrength', 'uTime']);
+  const trees = createGeometry(gl, particles, [3, 3, 4]);
+  const ringPoints = createGeometry(gl, rings, [4, 1]);
+  const ribbon = createGeometry(gl, makeGarlandMesh(), [2]);
+  const ribbonDust = createGeometry(gl, makeGarlandDust(SETTINGS.garlandParticles, SETTINGS.garlandStreams), [4]);
+  const lakeDust = createGeometry(gl, makeLakeParticles(), [4, 3]);
+  const screen = gl.createVertexArray();
+  let scene, glow, scratch;
+
+  function resize() {
+    for (const target of [scene, glow, scratch]) {
+      if (!target) continue;
+      gl.deleteFramebuffer(target.framebuffer);
+      gl.deleteTexture(target.texture);
+    }
+    const { width, height } = canvas;
+    scene = createTarget(gl, width, height);
+    const glowWidth = Math.max(1, Math.round(width / 3));
+    const glowHeight = Math.max(1, Math.round(height / 3));
+    glow = createTarget(gl, glowWidth, glowHeight);
+    scratch = createTarget(gl, glowWidth, glowHeight);
+  }
+
+  function bindTarget(target) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.framebuffer : null);
+    gl.viewport(0, 0, target ? target.width : canvas.width, target ? target.height : canvas.height);
+  }
+
+  function bindTexture(texture, unit) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+  }
+
+  function drawGeometry(shader, geometry, mode, time, camera, opening) {
+    const u = shader.locations;
+    gl.useProgram(shader.program);
+    gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uRotation, time * SETTINGS.rotationSpeed);
+    gl.uniform1f(u.uAspect, canvas.width / canvas.height);
+    gl.uniform1f(u.uPixels, Math.max(.62, canvas.height / 900));
+    gl.uniform4fv(u.uViewOrientation, camera.orientation);
+    gl.uniform3fv(u.uViewFrame, camera.frame);
+    gl.uniform3fv(u.uDust, SETTINGS.dustColor);
+    gl.uniform3fv(u.uSilver, SETTINGS.silverColor);
+    gl.uniform3fv(u.uWhite, SETTINGS.whiteColor);
+    if (u.uChampagne) gl.uniform3fv(u.uChampagne, SETTINGS.champagneColor);
+    if (u.uFestiveRed) gl.uniform3fv(u.uFestiveRed, SETTINGS.festiveRed);
+    if (u.uFestiveGold) gl.uniform3fv(u.uFestiveGold, SETTINGS.festiveGold);
+    if (u.uLit) gl.uniform1f(u.uLit, opening.draw);
+    if (u.uLaunchLift) gl.uniform1f(u.uLaunchLift, opening.launchLift);
+    if (u.uTurns) gl.uniform1f(u.uTurns, SETTINGS.garlandTurns);
+    if (u.uFlowSpeed) gl.uniform1f(u.uFlowSpeed, SETTINGS.garlandFlowSpeed);
+    if (u.uGrowth) gl.uniform1f(u.uGrowth, opening.growth);
+    if (u.uRibbonStart) gl.uniform1f(u.uRibbonStart, SETTINGS.phases.ribbonStart);
+    if (u.uStarPosition) {
+      const { x, y, z, light } = opening.star;
+      gl.uniform4f(u.uStarPosition, x, y, z, light);
+    }
+    gl.bindVertexArray(geometry.vao);
+    gl.drawArrays(mode, 0, geometry.count);
+  }
+
+  function blurPass(source, target, x, y) {
+    bindTarget(target);
+    gl.useProgram(blur.program);
+    bindTexture(source.texture, 0);
+    gl.uniform1i(blur.locations.uSource, 0);
+    gl.uniform2f(blur.locations.uStep, x, y);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function draw(time, camera, opening) {
+    bindTarget(scene);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (time < SETTINGS.phases.secondTouch + 2.1) drawGeometry(lake, lakeDust, gl.POINTS, time, camera, opening);
+    if (time > SETTINGS.phases.ribbonStart + .9) drawGeometry(floor, ringPoints, gl.POINTS, time, camera, opening);
+    if (opening.growth >= -.04) drawGeometry(tree, trees, gl.POINTS, time, camera, opening);
+    if (opening.draw > -.02) {
+      drawGeometry(band, ribbon, gl.TRIANGLE_STRIP, time, camera, opening);
+      drawGeometry(threads, ribbonDust, gl.POINTS, time, camera, opening);
+    }
+
+    // The blurred pass sees only the scene's brightest peaks. The main pass stays sharp.
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(screen);
+    bindTarget(glow);
+    gl.useProgram(extract.program);
+    bindTexture(scene.texture, 0);
+    gl.uniform1i(extract.locations.uSource, 0);
+    gl.uniform2f(extract.locations.uTexel, 1 / scene.width, 1 / scene.height);
+    gl.uniform1f(extract.locations.uThreshold, SETTINGS.bloomThreshold);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const spread = canvas.height / 900;
+    blurPass(glow, scratch, spread / glow.width, 0);
+    blurPass(scratch, glow, 0, spread / glow.height);
+
+    bindTarget(null);
+    gl.useProgram(composite.program);
+    bindTexture(scene.texture, 0);
+    bindTexture(glow.texture, 1);
+    gl.uniform1i(composite.locations.uSource, 0);
+    gl.uniform1i(composite.locations.uBloom, 1);
+    gl.uniform1f(composite.locations.uStrength, SETTINGS.bloomStrength);
+    gl.uniform1f(composite.locations.uTime, time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  return { resize, draw };
+}
+
+// The drawing head and its trailing ribbon share the same world-space helix.
+function garlandPoint(along, across, rotation, launchLift = 0) {
+  const level = mix(.009, .994, along);
+  const angle = along * TAU * SETTINGS.garlandTurns + 1.11 + rotation * .87;
+  const wave = 1 + .027 * Math.sin(along * 39) + .013 * Math.sin(angle * 3 - along * 12);
+  const radius = (TREE_RADIUS * (1 - level) ** TREE_TAPER + mix(.185, .016, along)) * wave
+    + across * mix(.021, .004, along);
+  const halfWidth = .0065 + .026 * (1 - along) ** .76;
+  const lift = (Math.sin(angle + .77) * .038 + Math.cos(along * 21) * .035) * (1 - along);
+  const jump = launchLift * Math.sin(Math.PI * clamp(along / .164));
+  return { x: Math.cos(angle) * radius, y: TREE_HEIGHT * level + lift + jump + across * halfWidth, z: Math.sin(angle) * radius };
+}
+
+const launchPoint = garlandPoint(0, 0, SETTINGS.phases.secondTouch * SETTINGS.rotationSpeed);
+const lakeTouches = [
+  { x: launchPoint.x - .59, y: launchPoint.y, z: launchPoint.z + .11, at: SETTINGS.phases.firstTouch },
+  { ...launchPoint, at: SETTINGS.phases.secondTouch },
+];
+const firstTakeoff = { x: lakeTouches[0].x - .52, y: launchPoint.y, z: lakeTouches[0].z - .09, at: 0 };
+
+function ripplePulse(age) {
+  return age < 0 ? 0 : (.28 + .72 * smooth(0, .061, age)) * (1 - smooth(.14, .76, age));
+}
+
+function sampleOpening(time) {
+  const cues = SETTINGS.phases;
+  const rotation = time * SETTINGS.rotationSpeed;
+  const flash = Math.max(...lakeTouches.map((touch) => {
+    const age = time - touch.at;
+    return age >= 0 ? Math.exp(-age * 10) : 0;
+  }));
+  let star, draw = -.05, growth = -.22, launchLift = 0;
+
+  if (time < cues.ribbonStart) {
+    const second = time >= cues.firstTouch;
+    const from = second ? lakeTouches[0] : firstTakeoff;
+    const to = lakeTouches[second ? 1 : 0];
+    const fraction = clamp((time - from.at) / (to.at - from.at));
+    const bounce = 4 * fraction * (1 - fraction);
+    star = {
+      x: mix(from.x, to.x, fraction), y: mix(from.y, to.y, fraction) + bounce * (second ? .315 : .228),
+      z: mix(from.z, to.z, fraction), roll: bounce * (second ? -.24 : .22), yaw: .11 * Math.sin(fraction * Math.PI),
+      radius: .110, light: .93 + .31 * flash,
+    };
+  } else if (time < cues.ribbonEnd) {
+    const fraction = clamp((time - cues.ribbonStart) / (cues.ribbonEnd - cues.ribbonStart));
+    const along = fraction * (.65 + .55 * fraction - .20 * fraction * fraction);
+    const bank = smooth(0, .075, along) * (1 - smooth(.86, 1, along));
+    launchLift = .31 * (1 - smooth(.099, .252, along));
+    star = {
+      ...garlandPoint(along, 0, rotation, launchLift), radius: mix(.110, .122, along),
+      roll: .23 * Math.sin(along * TAU * SETTINGS.garlandTurns) * bank,
+      yaw: .28 * Math.sin(along * 17) * bank, light: .93 + .30 * flash,
+    };
+    draw = along;
+    growth = along + .012;
+  } else {
+    const rest = smooth(cues.ribbonEnd, cues.crown, time);
+    const finished = garlandPoint(1, 0, rotation);
+    const height = TREE_HEIGHT + .149 + .005 * Math.sin((time - cues.crown) * 1.55);
+    star = {
+      x: finished.x * (1 - rest), y: mix(finished.y, height, rest), z: finished.z * (1 - rest),
+      roll: .028 * Math.sin(time * .72) * rest, yaw: .10 * Math.sin(time * .67) * rest,
+      radius: mix(.122, .142, rest), light: .93 + .085 * rest + .043 * Math.sin(time * 1.65) * rest,
+    };
+    draw = mix(1.000, 1.030, rest);
+    growth = mix(1.012, 1.19, rest);
+  }
+  return { star, draw, growth, launchLift };
+}
+
+function makeLakeParticles() {
+  const random = seededRandom(924711);
+  const perTouch = 690;
+  const count = perTouch * lakeTouches.length + 440;
+  const data = new Float32Array(count * 7);
+  let index = 0;
+  for (const touch of lakeTouches) {
+    for (let dot = 0; dot < perTouch; dot++, index++) {
+      const band = dot % 4 === 0 ? 1 : 0;
+      const feather = (random() + random() - 1) * (band ? .058 : .038);
+      data.set([random() * TAU, feather, band, random(), touch.x, touch.z, touch.at], index * 7);
+    }
+  }
+  for (; index < count; index++) {
+    data.set([random() * TAU, Math.sqrt(random()), 2, random(), 0, 0, 0], index * 7);
+  }
+  return data;
+}
+
+const levelView = Math.asin(.048);
+
+function cameraView(yaw, pitch, zoom, shiftX, shiftY) {
+  return {
+    yaw, pitch, zoom, shiftX, shiftY,
+    orientation: [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)],
+    frame: [zoom, shiftX, shiftY],
+  };
+}
+
+function projectScenePoint(camera, x, y, z, aspect = 16 / 9, result = {}) {
+  const [cosYaw, sinYaw, cosPitch, sinPitch] = camera.orientation;
+  const viewX = x * cosYaw - z * sinYaw;
+  const depth = z * cosYaw + x * sinYaw;
+  const centered = y - .62;
+  const viewY = centered * cosPitch - depth * sinPitch;
+  const viewZ = depth * cosPitch + centered * sinPitch;
+  const scale = camera.zoom / (1 - .078 * camera.zoom * viewZ);
+  result.x = viewX * .50 * scale / aspect + camera.shiftX;
+  result.y = viewY * .50 * scale - .318 + camera.shiftY;
+  result.scale = scale;
+  return result;
+}
+
+function cameraAt(time, still = false) {
+  const cues = SETTINGS.phases;
+  if (still || time >= cues.crown) return cameraView(0, levelView, 1, 0, 0);
+
+  // Track the landing line at ice level so the star rises freely inside the shot.
+  const glide = smooth(0, cues.secondTouch, time);
+  const pullback = smooth(cues.secondTouch + .17, cues.ribbonEnd - .55, time);
+  const recenter = smooth(cues.secondTouch, cues.secondTouch + .77, time);
+  const jumpOut = smooth(cues.secondTouch, cues.secondTouch + .53, time);
+  const trackX = mix(firstTakeoff.x, launchPoint.x, glide);
+  const trackZ = mix(firstTakeoff.z, launchPoint.z, glide);
+  const yaw = mix(-.135 + .07 * glide, 0, pullback);
+  const pitch = mix(.019 + .012 * glide, levelView, pullback);
+  const zoom = mix(1.54 + .16 * glide, mix(1.34, 1, pullback), jumpOut);
+  const base = cameraView(yaw, pitch, zoom, 0, 0);
+  const ice = projectScenePoint(base, trackX, .115, trackZ);
+  const aimX = mix(-.15, .075, glide);
+  const aimY = -.396;
+  const lift = 1 - smooth(cues.secondTouch + .09, cues.ribbonEnd - .31, time);
+  return cameraView(yaw, pitch, zoom, (aimX - ice.x) * (1 - recenter), (aimY - ice.y) * lift);
+}
+
+function createRadiantStar() {
+  const random = seededRandom(48151);
+  const metal = document.createElement('canvas');
+  metal.width = metal.height = 384;
+  const metalContext = metal.getContext('2d');
+  metalContext.translate(192, 192);
+  metalContext.scale(3, 3);
+
+  const starRadius = 33;
+  const vertices = Array.from({ length: 10 }, (_, index) => {
+    const angle = -Math.PI / 2 + index * Math.PI / 5;
+    const radius = index % 2 === 0 ? starRadius : starRadius * 0.43;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
+
+  // Touching triangular facets give each point a raised metal ridge.
+  const brightMetal = ['#c2d7e4', '#f2fcff', '#96b3c7', '#d7e6ee', '#809caf',
+    '#c2d7e3', '#93b0c4', '#edf8ff', '#afc7d7', '#f3fbff'];
+  const darkMetal = ['#324654', '#8ba2b2', '#415766', '#8098a6', '#344650',
+    '#718c9e', '#324656', '#6e889a', '#496473', '#78909c'];
+
+  const outline = new Path2D();
+  vertices.forEach(([x, y], index) => {
+    if (index === 0) outline.moveTo(x, y);
+    else outline.lineTo(x, y);
+  });
+  outline.closePath();
+
+  metalContext.save();
+  metalContext.clip(outline);
+  vertices.forEach(([x, y], index) => {
+    const [nextX, nextY] = vertices[(index + 1) % 10];
+    const gradient = metalContext.createLinearGradient(-x * 0.15, -y * 0.15, x, y);
+    gradient.addColorStop(0, darkMetal[index]);
+    gradient.addColorStop(0.55, brightMetal[index]);
+    gradient.addColorStop(0.8, darkMetal[index]);
+    gradient.addColorStop(1, brightMetal[index]);
+    metalContext.beginPath();
+    metalContext.moveTo(0, 0);
+    metalContext.lineTo(x * 1.02, y * 1.02);
+    metalContext.lineTo(nextX * 1.02, nextY * 1.02);
+    metalContext.closePath();
+    metalContext.fillStyle = gradient;
+    metalContext.fill();
+    metalContext.strokeStyle = 'rgba(182,209,228,.18)';
+    metalContext.lineWidth = 0.47;
+    metalContext.stroke();
+
+    // Repeated fine arcs and short oblique marks suggest embroidered thread.
+    for (let row = 1; row <= 12; row++) {
+      const inset = row / 13;
+      metalContext.beginPath();
+      metalContext.moveTo(x * inset, y * inset);
+      metalContext.quadraticCurveTo((x + nextX) * inset * 0.43, (y + nextY) * inset * 0.43,
+        nextX * inset, nextY * inset);
+      metalContext.strokeStyle = index % 2 === 0 ? 'rgba(245,252,255,.22)' : 'rgba(20,42,59,.26)';
+      metalContext.lineWidth = row % 3 === 0 ? 0.45 : 0.25;
+      metalContext.stroke();
+    }
+  });
+
+  for (let stitch = 0; stitch < 1430; stitch++) {
+    const x = (random() - 0.5) * 2 * starRadius;
+    const y = (random() - 0.5) * 2 * starRadius;
+    const highlight = random();
+    const length = 0.17 + random() ** 1.75 * 1.2;
+    metalContext.strokeStyle = highlight > 0.27 ? `rgba(232,247,255,${highlight * 0.59})` : 'rgba(11,35,52,.34)';
+    metalContext.lineWidth = 0.37;
+    metalContext.beginPath();
+    metalContext.moveTo(x, y);
+    metalContext.lineTo(x + length * 0.65, y - length * 0.6);
+    metalContext.stroke();
+  }
+
+  metalContext.restore();
+  metalContext.strokeStyle = 'rgba(227,243,252,.7)';
+  metalContext.lineWidth = 0.72;
+  metalContext.stroke(outline);
+  metalContext.save();
+  metalContext.scale(0.89, 0.89);
+  metalContext.setLineDash([0.7, 1.8]);
+  metalContext.strokeStyle = 'rgba(232,250,255,.62)';
+  metalContext.lineWidth = 0.52;
+  metalContext.stroke(outline);
+  metalContext.restore();
+
+  vertices.forEach(([x, y], index) => {
+    if (index % 2 !== 0) return;
+    const ridge = metalContext.createLinearGradient(0, 0, x, y);
+    ridge.addColorStop(0, 'rgba(226,245,255,.81)');
+    ridge.addColorStop(0.5, 'rgba(227,243,255,.15)');
+    ridge.addColorStop(1, 'rgba(238,250,255,.67)');
+    metalContext.strokeStyle = ridge;
+    metalContext.lineWidth = 0.7;
+    metalContext.beginPath();
+    metalContext.moveTo(0, 0);
+    metalContext.lineTo(x * 0.985, y * 0.985);
+    metalContext.stroke();
+  });
+
+  const corona = document.createElement('canvas');
+  corona.width = corona.height = 768;
+  const optics = corona.getContext('2d');
+  optics.translate(384, 384);
+  optics.scale(2, 2);
+
+  const glow = optics.createRadialGradient(0, 0, 2, 0, 0, 117);
+  glow.addColorStop(0, 'rgba(202,241,255,.52)');
+  glow.addColorStop(.16, 'rgba(150,219,255,.30)');
+  glow.addColorStop(.36, 'rgba(91,172,245,.13)');
+  glow.addColorStop(.64, 'rgba(70,138,222,.052)');
+  glow.addColorStop(1, 'rgba(70,138,222,0)');
+  optics.fillStyle = glow;
+  optics.fillRect(-117, -117, 234, 234);
+
+  // Broader blue rays sit under a set of fine, sharp rays from the same center.
+  const rays = [
+    [-.033, 149, 1.8, .83], [Math.PI - .033, 128, 1.6, .74],
+    [-1.48, 102, 1.6, .78], [1.59, 93, 1.55, .64],
+    [-.70, 103, 1.15, .69], [-2.38, 106, 1.27, .69],
+    [.64, 98, 1.00, .62], [2.40, 96, .97, .59],
+    [-1.11, 71, .69, .41], [2.90, 85, .61, .47],
+    [.30, 86, .68, .45], [1.99, 65, .69, .39],
+  ];
+
+  for (const [angle, length, width, alpha] of rays) {
+    optics.save();
+    optics.rotate(angle);
+    const soft = optics.createLinearGradient(0, 0, length, 0);
+    soft.addColorStop(0, `rgba(145,205,255,${alpha * .36})`);
+    soft.addColorStop(.57, `rgba(101,172,249,${alpha * .13})`);
+    soft.addColorStop(1, 'rgba(101,172,249,0)');
+    optics.fillStyle = soft;
+    optics.beginPath();
+    optics.moveTo(0, -width * 4.9);
+    optics.quadraticCurveTo(length * .37, -width * .40, length, 0);
+    optics.quadraticCurveTo(length * .37, width * .40, 0, width * 4.9);
+    optics.closePath();
+    optics.fill();
+
+    const sharp = optics.createLinearGradient(0, 0, length, 0);
+    sharp.addColorStop(0, `rgba(250,255,255,${alpha})`);
+    sharp.addColorStop(.26, `rgba(229,249,255,${alpha * .99})`);
+    sharp.addColorStop(.58, `rgba(175,223,253,${alpha * .52})`);
+    sharp.addColorStop(1, 'rgba(148,201,248,0)');
+    optics.fillStyle = sharp;
+    optics.beginPath();
+    optics.moveTo(0, -width);
+    optics.quadraticCurveTo(length * .34, -width * .41, length, 0);
+    optics.quadraticCurveTo(length * .34, width * .41, 0, width);
+    optics.closePath();
+    optics.fill();
+    optics.restore();
+  }
+
+  const glints = Array.from({ length: 15 }, () => ({
+    angle: random() * TAU, distance: 37 + random() * 50,
+    phase: random() * TAU, size: .28 + random() ** 1.8 * .92,
+  }));
+
+  return function drawRadiantStar(context, time, star, camera) {
+    const screen = projectScenePoint(camera, star.x, star.y, star.z);
+    const size = screen.scale * star.radius * 225 / starRadius;
+    const settle = smooth(SETTINGS.phases.ribbonEnd - .1, SETTINGS.phases.crown + .45, time);
+    const breathe = .96 + .04 * Math.sin(time * 1.73);
+    const impact = clamp((star.light - .93) * 2.15);
+    context.save();
+    context.translate((screen.x + 1) * 800, (1 - screen.y) * 450);
+    context.scale(size, size);
+
+    const spread = (.64 + .42 * settle + .115 * impact) * breathe;
+    const radius = 192 * spread;
+    context.globalAlpha = .73 + .20 * settle + .06 * impact;
+    context.drawImage(corona, -radius, -radius, radius * 2, radius * 2);
+
+    context.fillStyle = '#d8f8ff';
+    for (const glint of glints) {
+      const blink = (.5 + .5 * Math.sin(glint.phase + time * 1.70)) ** 3;
+      const distance = glint.distance * spread;
+      context.globalAlpha = blink * (.32 + .25 * settle);
+      context.beginPath();
+      context.arc(Math.cos(glint.angle) * distance, Math.sin(glint.angle) * distance, glint.size, 0, TAU);
+      context.fill();
+    }
+
+    context.save();
+    context.rotate(star.roll);
+    context.scale(Math.cos(star.yaw), 1);
+    context.globalAlpha = .98;
+    context.drawImage(metal, -64, -64, 128, 128);
+
+    const center = context.createRadialGradient(0, 0, 0, 0, 0, 14);
+    center.addColorStop(0, 'rgba(255,255,255,.82)');
+    center.addColorStop(.25, 'rgba(232,253,255,.49)');
+    center.addColorStop(1, 'rgba(166,218,253,0)');
+    context.globalAlpha = .60 + .24 * settle + .13 * impact;
+    context.fillStyle = center;
+    context.fillRect(-14, -14, 28, 28);
+    context.restore();
+    context.restore();
+  };
+}
+
+// The same projection and timeline keep the scene available with hardware acceleration off.
+function createCanvasScene(canvas, particles, rings) {
+  const context = canvas.getContext('2d', { alpha: false });
+  const rgb = (color) => `rgb(${color.map((channel) => Math.round(channel * 255)).join(' ')})`;
+  const dust = rgb(SETTINGS.dustColor);
+  const silver = rgb(SETTINGS.silverColor);
+  const white = rgb(SETTINGS.whiteColor);
+  const red = rgb(SETTINGS.festiveRed);
+  const gold = rgb(SETTINGS.festiveGold);
+  const step = Math.max(1, Math.ceil(particles.length / 10 / 11600));
+  const projected = {};
+  let view;
+  let width, height, halo, screenX, screenY, perspective;
+
+  function resize() {
+    ({ width, height } = canvas);
+    halo = context.createRadialGradient(width * .50, height * .57, 0, width * .50, height * .57, height * .66);
+    halo.addColorStop(0, '#030405');
+    halo.addColorStop(1, '#000');
+  }
+
+  function project(x, y, z) {
+    projectScenePoint(view, x, y, z, width / height, projected);
+    perspective = projected.scale;
+    screenX = width * (1 + projected.x) / 2;
+    screenY = height * (1 - projected.y) / 2;
+  }
+
+  function paintRings(time, pixelScale) {
+    context.fillStyle = dust;
+    for (let i = 0; i < rings.length; i += 15) {
+      const level = rings[i + 2];
+      const theta = rings[i] + time * (.100 - level * .057) + level * .83;
+      const wave = Math.sin(time * 1.51 - level * .88);
+      const radius = rings[i + 1] + wave * (.014 + level * .006);
+      const z = Math.sin(theta) * radius;
+      const y = Math.sin(theta * 3 + time * 1.1) * .013 - .018;
+      project(Math.cos(theta) * radius, y, z);
+      const size = Math.max(.65, rings[i + 3] * pixelScale);
+      const light = .18 + .46 * (.5 + .5 * Math.cos(theta * 2 + level * 1.4 + time * .34)) ** 4;
+      const begin = SETTINGS.phases.ribbonStart;
+      context.globalAlpha = light * smooth(begin + .90 + level * .24, begin + 3.65 + level * .25, time) * (.67 + .1 * wave);
+      context.fillRect(screenX - size / 2, screenY - size / 2, size, size);
+    }
+  }
+
+  function paintTree(time, pixelScale, rotation, growth) {
+    if (growth < -.04) return;
+    const cosine = Math.cos(rotation), sine = Math.sin(rotation);
+    const gathering = growth < 1.15;
+    for (let i = 0; i < particles.length; i += step * 10) {
+      const kind = particles[i + 9];
+      if (kind === 3) continue;
+      const seed = particles[i + 8];
+      const level = clamp(particles[i + 1] / TREE_HEIGHT);
+      const targetX = particles[i] * cosine - particles[i + 2] * sine;
+      const targetZ = particles[i + 2] * cosine + particles[i] * sine;
+      let gather = 1, opening = 1;
+      if (gathering) {
+        const wake = growth - level + (seed - .5) * .056;
+        opening = smooth(-.029, .066, wake);
+        if (opening <= 0) continue;
+        gather = smooth(-.034, .096, wake);
+        const lift = Math.sin(gather * Math.PI) * (.019 + .069 * seed);
+        const angle = time * .69 - gather;
+        const fromX = particles[i + 3] * Math.cos(angle) - particles[i + 5] * Math.sin(angle);
+        const fromZ = particles[i + 5] * Math.cos(angle) + particles[i + 3] * Math.sin(angle);
+        const spread = 1.06 + .12 * seed;
+        project(mix(targetX * spread + fromX * .092, targetX, gather), particles[i + 1] - (.043 + .138 * seed) * (1 - gather) + lift,
+          mix(targetZ * spread + fromZ * .092, targetZ, gather));
+      } else {
+        project(targetX, particles[i + 1], targetZ);
+      }
+      const lamp = kind === 1 || kind === 2;
+      const festive = kind >= 4 && growth >= .92;
+      const sparkle = (.5 + .5 * Math.sin(seed * 352 + time * (2.25 + 4.6 * seed))) ** 7;
+      const flicker = .67 + .33 * (.5 + .5 * Math.sin(seed * 127 + time * (1.22 + 4.5 * seed))) ** 2;
+      const depth = targetZ * view.orientation[0] + targetX * view.orientation[1];
+      const side = .47 + .53 * smooth(-1.05, .96, depth);
+      const light = particles[i + 7] * opening * (.55 + .45 * gather)
+        * (lamp ? .34 + .92 * sparkle : flicker * side) * (1 + .145 * (1 - smooth(.16, .60, level)) * gather);
+      const size = Math.max(.62, particles[i + 6] * pixelScale * perspective * (lamp ? .72 : 1.03));
+      context.fillStyle = festive ? (kind === 4 ? red : gold) : lamp ? white : seed > .71 ? silver : dust;
+      context.globalAlpha = Math.min(1, light);
+      context.fillRect(screenX - size / 2, screenY - size / 2, size, size);
+    }
+  }
+
+  function projectRibbon(along, rotation, launchLift) {
+    const point = garlandPoint(along, 0, rotation, launchLift);
+    project(point.x, point.y, point.z);
+    const depth = (point.z * view.orientation[0] + point.x * view.orientation[1]) / Math.max(.03, Math.hypot(point.x, point.z));
+    return mix(.3 + .7 * smooth(-.55, .59, depth), .88, smooth(.91, 1, along));
+  }
+
+  function paintRibbon(time, pixelScale, rotation, lit, launchLift) {
+    if (lit < 0) return;
+    context.strokeStyle = silver;
+    context.shadowColor = dust;
+    context.shadowBlur = 3 * pixelScale;
+    let previousX, previousY;
+    for (let i = 0; i <= 520; i++) {
+      const along = i / 520;
+      if (along > lit) break;
+      const front = projectRibbon(along, rotation, launchLift);
+      if (i > 0) {
+        const flow = (.5 + .5 * Math.cos(along * 108 - time * 6.9)) ** 9;
+        context.globalAlpha = front * (.65 + .21 * flow) * smooth(0, .019, along) * smooth(0, .024, lit - along);
+        context.lineWidth = Math.max(.69, (2.04 - along * 1.28) * pixelScale);
+        context.beginPath();
+        context.moveTo(previousX, previousY);
+        context.lineTo(screenX, screenY);
+        context.stroke();
+      }
+      previousX = screenX;
+      previousY = screenY;
+    }
+    paintRibbonFlow(time, lit, pixelScale, rotation, launchLift);
+    context.shadowBlur = 0;
+  }
+
+  function paintRibbonFlow(time, lit, pixelScale, rotation, launchLift) {
+    const streams = SETTINGS.garlandStreams;
+    for (let stream = 0; stream < streams; stream++) {
+      const head = ((stream + .13 * Math.sin(stream * 9.1)) / streams + SETTINGS.garlandFlowSpeed * time) % 1;
+      const tint = stream % 3 === 1 ? gold : silver;
+      context.fillStyle = context.shadowColor = tint;
+      for (let index = 17; index >= 0; index--) {
+        const along = head - .035 * (index / 17) ** 1.45;
+        if (along <= .01 || along > lit) continue;
+        const front = projectRibbon(along, rotation, launchLift);
+        const tail = 1 - index / 18;
+        const size = (index === 0 ? 2.95 : .58 + 1.02 * tail) * pixelScale;
+        context.globalAlpha = front * tail * smooth(.003, .036, along) * (1 - smooth(.96, 1, along));
+        context.shadowBlur = index === 0 ? 7 * pixelScale : 0;
+        context.beginPath();
+        context.arc(screenX, screenY, Math.max(.45, size), 0, TAU);
+        context.fill();
+      }
+    }
+  }
+
+  function paintLake(time, star, pixelScale) {
+    const reflection = (1 - smooth(.12, .77, star.y)) * star.light;
+    if (reflection > 0) {
+      project(star.x, .012, star.z);
+      const radius = (26 + 18 * star.y) * pixelScale * perspective;
+      context.save();
+      context.translate(screenX, screenY);
+      context.scale(1, .26);
+      const bloom = context.createRadialGradient(0, 0, 0, 0, 0, Math.max(1, radius));
+      bloom.addColorStop(0, 'rgba(153,227,251,.52)');
+      bloom.addColorStop(.34, 'rgba(80,165,232,.26)');
+      bloom.addColorStop(1, 'rgba(100,177,239,0)');
+      context.globalAlpha = reflection;
+      context.fillStyle = bloom;
+      context.fillRect(-radius, -radius, radius * 2, radius * 2);
+      context.restore();
+    }
+
+    context.strokeStyle = silver;
+    context.lineWidth = .95 * pixelScale;
+    context.shadowColor = dust;
+    context.shadowBlur = 3.5 * pixelScale;
+    for (const touch of lakeTouches) {
+      const age = time - touch.at;
+      const pulse = ripplePulse(age);
+      if (pulse <= 0) continue;
+      const radius = .032 + .71 * Math.sqrt(clamp(age / .76));
+      context.globalAlpha = pulse * .72;
+      context.beginPath();
+      for (let segment = 0; segment <= 56; segment++) {
+        const angle = segment / 56 * TAU;
+        project(touch.x + Math.cos(angle) * radius, .013, touch.z + Math.sin(angle) * radius);
+        if (segment === 0) context.moveTo(screenX, screenY);
+        else context.lineTo(screenX, screenY);
+      }
+      context.stroke();
+    }
+    context.shadowBlur = 0;
+  }
+
+  function draw(time, camera, opening) {
+    view = camera;
+    const pixelScale = Math.max(.62, height / 900);
+    const rotation = time * SETTINGS.rotationSpeed;
+    context.globalCompositeOperation = 'source-over';
+    context.globalAlpha = 1;
+    context.fillStyle = halo;
+    context.fillRect(0, 0, width, height);
+    context.globalCompositeOperation = 'lighter';
+    if (time < SETTINGS.phases.secondTouch + 2.1) paintLake(time, opening.star, pixelScale);
+    if (time > SETTINGS.phases.ribbonStart + .9) paintRings(time, pixelScale);
+    paintTree(time, pixelScale, rotation, opening.growth);
+    paintRibbon(time, pixelScale, rotation, opening.draw, opening.launchLift);
+  }
+  return { resize, draw };
+}
+
+function createArcticBackdrop(canvas) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const width = 1600;
+  const height = 900;
+  const horizon = 596;
+  const glossCells = [];
+  let seed = 0x1ce7deed;
+
+  function random() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  function layer(logicalHeight, painter, resolution = 0.66) {
+    const bitmap = document.createElement('canvas');
+    bitmap.width = Math.round(width * resolution);
+    bitmap.height = Math.round(logicalHeight * resolution);
+    const surface = bitmap.getContext('2d');
+    surface.scale(bitmap.width / width, bitmap.height / logicalHeight);
+    painter(surface, bitmap);
+    return bitmap;
+  }
+
+  function haze(surface, x, y, radiusX, radiusY, rgb, opacity) {
+    surface.save();
+    surface.translate(x, y);
+    surface.scale(radiusX, radiusY);
+    const light = surface.createRadialGradient(0, 0, 0, 0, 0, 1);
+    light.addColorStop(0, `rgba(${rgb}, ${opacity})`);
+    light.addColorStop(0.38, `rgba(${rgb}, ${opacity * 0.65})`);
+    light.addColorStop(1, `rgba(${rgb}, 0)`);
+    surface.fillStyle = light;
+    surface.fillRect(-1, -1, 2, 2);
+    surface.restore();
+  }
+
+  function polygon(surface, points) {
+    surface.beginPath();
+    surface.moveTo(...points[0]);
+    for (let index = 1; index < points.length; index++) {
+      surface.lineTo(...points[index]);
+    }
+    surface.closePath();
+  }
+
+  function ridge(surface, silhouette, color, floor) {
+    polygon(surface, [...silhouette, [width, floor], [0, floor]]);
+    surface.fillStyle = color;
+    surface.fill();
+  }
+
+  function fracture(surface, vertices, extent, light) {
+    surface.beginPath();
+    surface.moveTo(...vertices[0]);
+    for (let index = 1; index < vertices.length; index++) {
+      const [x1, y1] = vertices[index - 1];
+      const [x2, y2] = vertices[index];
+      const spread = extent * (0.28 + 0.72 * (y1 - horizon) / (height - horizon));
+      surface.lineTo((2 * x1 + x2) / 3 + (random() - 0.5) * spread, (2 * y1 + y2) / 3);
+      surface.lineTo((x1 + 2 * x2) / 3 + (random() - 0.5) * spread, (y1 + 2 * y2) / 3);
+      surface.lineTo(x2, y2);
+    }
+    surface.lineJoin = 'round';
+    surface.strokeStyle = 'rgba(0,7,18,0.34)';
+    surface.lineWidth = 3.4;
+    surface.stroke();
+    surface.strokeStyle = `rgba(111,170,201,${light})`;
+    surface.lineWidth = 0.8;
+    surface.stroke();
+  }
+
+  function icePlates(surface) {
+    // Build irregular cells on the ice plane, then project them to the horizon.
+    const rows = 14;
+    const columns = 69;
+    const sites = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, col) => [
+      col - (columns - 1) / 2 + (random() - 0.5) * 0.84,
+      row + (random() - 0.5) * 0.83,
+      random(),
+      random(),
+    ]));
+
+    function project([x, y]) {
+      const depth = Math.max(0, y) / 11.65;
+      const perspective = 0.17 + 1.10 * depth;
+      return [800 + (x + 0.20 * y) * perspective * 78, horizon + Math.pow(depth, 1.83) * 306];
+    }
+
+    for (let row = 1; row < rows - 1; row++) {
+      for (let col = 1; col < columns - 1; col++) {
+        const [x, y, variation, tint] = sites[row][col];
+        const [screenX] = project([x, y]);
+        if (screenX < -130 || screenX > width + 130) continue;
+        let cell = [[x - 2, y - 2], [x + 2, y - 2], [x + 2, y + 2], [x - 2, y + 2]];
+        for (let nearY = Math.max(0, row - 2); nearY <= Math.min(rows - 1, row + 2); nearY++) {
+          for (let nearX = Math.max(0, col - 2); nearX <= Math.min(columns - 1, col + 2); nearX++) {
+            if (nearX === col && nearY === row) continue;
+            const [otherX, otherY] = sites[nearY][nearX];
+            const dx = otherX - x;
+            const dy = otherY - y;
+            const midX = (x + otherX) / 2;
+            const midY = (y + otherY) / 2;
+            const clipped = [];
+            let previous = cell[cell.length - 1];
+            let start = (previous[0] - midX) * dx + (previous[1] - midY) * dy;
+            for (const point of cell) {
+              const end = (point[0] - midX) * dx + (point[1] - midY) * dy;
+              if ((start < 0) !== (end < 0)) {
+                const t = start / (start - end);
+                clipped.push([previous[0] + (point[0] - previous[0]) * t, previous[1] + (point[1] - previous[1]) * t]);
+              }
+              if (end < 0) clipped.push(point);
+              previous = point;
+              start = end;
+            }
+            cell = clipped;
+          }
+        }
+
+        const projected = cell.map(project);
+        const depth = Math.min(1, Math.max(0, (row - 2) / 9));
+        const air = (0.06 + 0.94 * depth) * (0.51 + 0.49 * Math.min(1, Math.abs(screenX - 800) / 540));
+        glossCells.push({ points: projected, sheen: 0.13 + variation * 0.70, depth });
+        polygon(surface, projected);
+        const color = tint < 0.53 ? '46, 103, 123' : tint < 0.8 ? '69, 79, 133' : '15, 22, 41';
+        surface.fillStyle = `rgba(${color}, ${air * (0.016 + variation * 0.103)})`;
+        surface.fill();
+
+        surface.strokeStyle = `rgba(81, 139, 166, ${air * (0.018 + variation * 0.085)})`;
+        surface.lineWidth = 0.58 + 0.36 * depth;
+        surface.stroke();
+      }
+    }
+  }
+
+  const terrain = layer(height, (surface) => {
+    const sky = surface.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#020514');
+    sky.addColorStop(0.33, '#040819');
+    sky.addColorStop(0.56, '#0b1528');
+    sky.addColorStop(0.67, '#14273a');
+    sky.addColorStop(1, '#070d1c');
+    surface.fillStyle = sky;
+    surface.fillRect(0, 0, width, height);
+
+    haze(surface, 1400, 420, 530, 250, '31, 59, 97', 0.18);
+    haze(surface, 200, 435, 510, 294, '36, 44, 83', 0.14);
+    haze(surface, 790, 322, 490, 254, '0, 1, 11', 0.32);
+
+    // Low ice shelves retain the wide horizon of a treeless polar plain.
+    ridge(surface, [[0, 553], [88, 550], [144, 540], [218, 542], [292, 561], [368, 569],
+      [456, 575], [553, 580], [689, 579], [767, 588], [903, 579], [997, 574], [1074, 563],
+      [1132, 545], [1182, 554], [1304, 530], [1382, 535], [1476, 517], [1550, 527], [1600, 523]],
+      '#182b42', 630);
+    ridge(surface, [[0, 568], [86, 573], [134, 565], [189, 568], [251, 556], [306, 567],
+      [386, 571], [465, 584], [579, 587], [690, 591], [819, 594], [945, 589], [1059, 591],
+      [1132, 578], [1208, 575], [1278, 582], [1380, 564], [1439, 564], [1514, 550], [1600, 543]],
+      '#102335', 643);
+
+    const ice = surface.createLinearGradient(0, horizon - 9, 0, height);
+    ice.addColorStop(0, '#132639');
+    ice.addColorStop(0.27, '#0e1c2d');
+    ice.addColorStop(0.73, '#0c1829');
+    ice.addColorStop(1, '#0c1525');
+    surface.fillStyle = ice;
+    surface.fillRect(0, horizon - 1, width, height - horizon + 1);
+
+    haze(surface, 1187, 593, 530, 51, '107, 154, 193', 0.14);
+    haze(surface, 325, 598, 370, 34, '114, 137, 194', 0.11);
+    haze(surface, 1342, 766, 465, 176, '30, 129, 128', 0.10);
+    haze(surface, 1118, 845, 483, 127, '128, 37, 153', 0.11);
+    haze(surface, 283, 808, 407, 135, '65, 78, 165', 0.11);
+
+    // Faceted faces in the pressure ridges catch a sliver of atmospheric light.
+    ridge(surface, [[0, 588], [43, 582], [89, 563], [124, 551], [157, 573], [179, 568],
+      [202, 555], [239, 580], [310, 590], [376, 594], [492, 598], [645, 599], [778, 601],
+      [964, 601], [1082, 593], [1146, 590], [1193, 565], [1228, 584], [1280, 575],
+      [1324, 545], [1352, 561], [1380, 556], [1401, 563], [1430, 548], [1486, 574], [1600, 588]],
+      '#101f31', 602);
+    const iceFaces = [
+      ['#26425b', [[43, 582], [124, 551], [103, 576], [129, 588], [76, 582]]],
+      ['#192f46', [[124, 551], [157, 573], [178, 568], [173, 580], [219, 589], [129, 588], [103, 576]]],
+      ['#294059', [[178, 568], [202, 555], [219, 569], [232, 579], [208, 575], [192, 581]]],
+      ['#27485f', [[1146, 590], [1193, 565], [1181, 582], [1204, 595], [1163, 591]]],
+      ['#2c5069', [[1269, 585], [1324, 545], [1312, 571], [1333, 581], [1303, 577], [1288, 587]]],
+      ['#20364e', [[1324, 545], [1352, 561], [1380, 556], [1383, 574], [1350, 583], [1333, 581], [1312, 571]]],
+      ['#253b56', [[1383, 574], [1430, 548], [1425, 566], [1460, 583], [1430, 579], [1404, 587]]],
+      ['#1a3249', [[1430, 548], [1486, 574], [1554, 585], [1460, 583], [1425, 566]]],
+    ];
+    for (const [color, points] of iceFaces) {
+      polygon(surface, points);
+      surface.fillStyle = color;
+      surface.fill();
+    }
+    haze(surface, 781, 601, 820, 13, '39, 66, 87', 0.24);
+
+    icePlates(surface);
+    fracture(surface, [[-20, 875], [104, 855], [172, 826], [246, 812], [295, 790], [323, 768], [410, 749], [461, 723], [549, 705], [612, 672]], 28, 0.19);
+    fracture(surface, [[159, 913], [216, 873], [245, 838], [246, 812], [281, 799]], 18, 0.14);
+    fracture(surface, [[1621, 866], [1507, 858], [1438, 826], [1349, 823], [1251, 792], [1228, 770], [1149, 751], [1100, 721], [1023, 709], [926, 669]], 29, 0.16);
+    fracture(surface, [[1290, 900], [1319, 871], [1359, 850], [1349, 823], [1413, 817]], 20, 0.12);
+
+    const lowerShade = surface.createLinearGradient(0, 622, 0, height);
+    lowerShade.addColorStop(0, 'rgba(0, 2, 9, 0)');
+    lowerShade.addColorStop(1, 'rgba(2, 4, 15, .21)');
+    surface.fillStyle = lowerShade;
+    surface.fillRect(0, 622, width, height - 622);
+  });
+
+  const skyHeight = 382;
+  const reflectionTop = 613;
+  const reflectionHeight = height - reflectionTop;
+  const mask = layer(reflectionHeight, (surface) => {
+    surface.fillStyle = 'rgba(255,255,255,.47)';
+    surface.fillRect(0, 0, width, reflectionHeight);
+    surface.translate(0, -reflectionTop);
+    for (const { points, sheen, depth } of glossCells) {
+      polygon(surface, points);
+      surface.fillStyle = `rgba(255,255,255,${sheen * (.55 + .45 * depth)})`;
+      surface.fill();
+    }
+    surface.globalCompositeOperation = 'destination-out';
+    surface.strokeStyle = 'rgba(0,0,0,.21)';
+    for (const { points, depth } of glossCells) {
+      polygon(surface, points);
+      surface.lineWidth = .38 + .85 * depth;
+      surface.stroke();
+    }
+  }, .46);
+
+  const curtains = [
+    { range: [-.156, .514], edge: [135, 92, 91, 80, 62, 83, 130, 151, 147],
+      strength: [.10, .35, .34, .33, .55, .35, .23, .12, .015],
+      lip: [41, 214, 160], high: [34, 104, 173], span: 48, seed: 18.28, movement: 17 },
+    { range: [.115, .548], edge: [100, 122, 135, 160, 181, 166, 149, 119, 103],
+      strength: [.03, .09, .18, .33, .57, .38, .24, .08, .01],
+      lip: [104, 76, 222], high: [147, 60, 214], span: 47, seed: 3.66, movement: 12 },
+    { range: [.655, 1.17], edge: [198, 222, 236, 274, 269, 231, 244, 208, 182],
+      strength: [.02, .13, .20, .31, .54, .37, .10, .08, .02],
+      lip: [28, 154, 226], high: [31, 95, 187], span: 45, seed: 42.17, movement: 14 },
+    { range: [.509, 1.189], edge: [144, 185, 224, 233, 214, 157, 130, 172, 146],
+      strength: [.01, .08, .36, .86, .72, .48, .82, .43, .05],
+      lip: [47, 246, 157], high: [29, 145, 150], span: 72, seed: 11.92, movement: 26 },
+    { range: [.550, 1.127], edge: [102, 89, 104, 136, 148, 151, 106, 93, 113],
+      strength: [.005, .12, .32, .70, .77, .53, .42, .25, .05],
+      lip: [119, 93, 247], high: [227, 57, 141], span: 69, seed: 7.84, movement: 20 },
+    { range: [.647, 1.105], edge: [38, 54, 71, 103, 106, 73, 61, 89, 83],
+      strength: [.00, .11, .32, .40, .24, .39, .47, .12, .01],
+      lip: [232, 74, 150], high: [122, 44, 156], span: 38, seed: 29.92, movement: 15 },
+  ];
+
+  function number(value) { return value.toFixed(4); }
+  function array(values) { return 'float[9](' + values.map(number).join(',') + ')'; }
+  function rgb(values) { return 'vec3(' + values.map(value => number(value / 255)).join(',') + ')'; }
+
+  function gpuSky() {
+    const bitmap = document.createElement('canvas');
+    bitmap.width = 664;
+    bitmap.height = Math.round(bitmap.width * 9 / 16);
+    const gl = bitmap.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
+    if (!gl) return null;
+
+    const vertex = `#version 300 es
+      out vec2 uv;
+      void main() {
+        uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+        gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+      }`;
+    const skyFragment = `#version 300 es
+      precision highp float;
+      in vec2 uv;
+      out vec4 pixel;
+      uniform float uTime;
+
+      float hash(float x) {
+        x = fract(x * .1031);
+        x *= x + 33.33;
+        return fract(x * (x+x));
+      }
+
+      float noise(float x) {
+        float cell = floor(x), f = fract(x);
+        return mix(hash(cell), hash(cell + 1.0), f*f*(3.0-2.0*f));
+      }
+
+      float spline(float control[9], float x) {
+        float t = x * 8.0;
+        int k = min(7, int(t));
+        t -= float(k);
+        float previous = control[max(k-1, 0)], a = control[k];
+        float b = control[k+1], following = control[min(k+2, 8)];
+        return a + .5*t*(b-previous+t*(2.0*previous-5.0*a+4.0*b-following+t*(3.0*a-previous-3.0*b+following)));
+      }
+
+      vec3 curtain(vec2 p, vec2 range, float edge[9], float energy[9],
+        vec3 lip, vec3 high, float span, float seed, float movement, float t) {
+        float x = (p.x - range.x) / (range.y - range.x);
+        if (x <= 0.0 || x >= 1.0) return vec3(0.0);
+        float phase = t * (.121 + seed*.0017) - x*8.9 + seed;
+        float breathing = sin(phase) + .38*sin(t*.103 + x*14.7 - seed);
+        // The envelope deforms locally as slow compression waves run along each sheet.
+        float bent = clamp(x + .029*sin(phase) + .019*sin(t*.148 + 13.0*x + seed), .001, .999);
+        float longFold = noise(bent*11.1+seed-t*.038) - .5;
+        float wrinkle = noise(bent*21.1+seed*2.18+t*.029) - .5;
+        float tide = noise(bent*8.4-t*.263+seed*2.92);
+        float foldRise = smoothstep(.18,.86,tide);
+        float edgeY = spline(edge, bent) + movement*(breathing + 1.34*(foldRise-.44))
+          + longFold*15.0 + wrinkle*6.0;
+        float h = edgeY-p.y;
+        if (h < -43.0 || h > span*3.3) return vec3(0.0);
+
+        float curl = .13 + .76 * (noise(bent*4.2+seed*3.9)-.5);
+        float along = bent + h*.0015*curl + (.011*sin(h*.019+seed+5.0*x) - .011*sin(seed+5.0*x));
+        float coarse = noise(along*8.9 + seed*5.2 + t*.115);
+        float lobes = noise(along*19.3 + seed*17.5 - t*.071);
+        float streak = noise(along*(71.0+seed*.79) + seed*3.2 + t*.105);
+        float shortRay = smoothstep(.56, .94, lobes) * smoothstep(.46, .94, streak);
+        float lengthen = .67 + .68*noise(along*12.0+seed*7.0+t*.023) + .16*sin(phase-.45);
+        float up = max(h, 0.0), down = max(-h, 0.0);
+        float outside = exp(-down*down/(145.0+span*2.0));
+        float atmospheric = exp(-up*up/(span*span*2.55));
+        float column = exp(-up*up/(span*span*lengthen*lengthen*2.8));
+        float edgeWidth = 5.2 + 7.7*coarse + 3.1*foldRise;
+        float seam = exp(-pow((h-2.2) / edgeWidth, 2.0));
+        float fold = .55 + .49*coarse + .17*lobes;
+        float heat = noise(along*7.6 + seed*.56 - t*.184);
+        float hot = .67 + .48*heat;
+        float filling = smoothstep(0.0, .12, x) * (1.0 - smoothstep(.87, 1.0, x));
+        float amount = max(0.0, spline(energy, bent)) * filling;
+        // High haze shares the folded sheet. Short flickering rays are sparse accents.
+        vec3 color = mix(lip, high, .79*smoothstep(8.0, span*1.20, up));
+        float plume = noise(along*8.4-t*.263+seed*2.92);
+        float cloudTop = span * (.48 + .29*lobes);
+        float cloud = smoothstep(9.0,span*.38,up) * exp(-pow((up-cloudTop)/(span*.46),2.0));
+        vec3 glow = color * (.35*atmospheric*fold + .20*column*shortRay
+          + .37*cloud*smoothstep(.38,.91,plume));
+        glow += lip * seam*(.084+.148*lobes+.05*heat);
+        return glow * (amount * hot * outside * 1.56);
+      }
+
+      void main() {
+        vec2 p = vec2(uv.x, (1.0-uv.y)*${number(skyHeight)});
+        vec3 light = vec3(0.0);
+        ${curtains.map(curtain => 'light += curtain(p,vec2(' + curtain.range.map(number).join(',') + '),' + array(curtain.edge)
+          + ',' + array(curtain.strength) + ',' + rgb(curtain.lip) + ',' + rgb(curtain.high) + ','
+          + [curtain.span, curtain.seed, curtain.movement].map(number).join(',') + ',uTime);').join('\n        ')}
+        float mast = (p.x-.50)/.119;
+        light *= (1.0-.88*exp(-mast*mast))* (1.0-smoothstep(301.0,${number(skyHeight)},p.y));
+        light = vec3(1.0) - exp(-light * 1.20);
+        pixel = vec4(light, max(light.r,max(light.g,light.b)));
+      }`;
+
+    const composite = `#version 300 es
+      precision highp float;
+      in vec2 uv;
+      out vec4 pixel;
+      uniform sampler2D uSky;
+      uniform sampler2D uIce;
+
+      vec3 sky(float x, float altitude) {
+        return texture(uSky, vec2(clamp(x,0.0,1.0),1.0-clamp(altitude/${number(skyHeight)},0.0,1.0))).rgb;
+      }
+
+      void main() {
+        float y = (1.0-uv.y)*900.0;
+        vec3 light = vec3(0.0);
+        if (y < ${number(skyHeight)}) {
+          light = sky(uv.x,y);
+        } else if (y >= ${number(reflectionTop)}) {
+          float depth=(y-${number(reflectionTop)})/${number(reflectionHeight)};
+          float altitude=320.0 - 315.0*pow(depth,1.14);
+          float warpX=uv.x+.0045*sin(uv.x*23.0+depth*37.0)+.0026*sin(42.0*uv.x-58.0*depth);
+          float warpY=altitude+7.0*sin(uv.x*10.0+depth*16.0)+3.1*sin(47.0*depth+uv.x*7.0);
+          vec3 tint=.23*sky(warpX-.028,warpY-11.0) + .54*sky(warpX,warpY) + .23*sky(warpX+.028,warpY+11.0);
+          float crack=texture(uIce,vec2(uv.x,depth)).a;
+          float lamina=.81+.19*sin(37.0*depth + 1.4*sin(uv.x*14.0+depth*6.0));
+          float center=(uv.x-.5)/.19;
+          float reflection=crack*lamina*smoothstep(0.0,.21,depth)*(.39+.58*sqrt(depth))
+            *(1.0-.91*exp(-center*center));
+          light=tint*reflection*vec3(1.06, .84, 1.05);
+        }
+        pixel=vec4(light,max(light.r,max(light.g,light.b)));
+      }`;
+
+    function program(fragment) {
+      const shaders = [vertex, fragment].map((source, index) => {
+        const shader = gl.createShader(index ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+        return shader;
+      });
+      const result = gl.createProgram();
+      for (const shader of shaders) gl.attachShader(result, shader);
+      gl.linkProgram(result);
+      for (const shader of shaders) gl.deleteShader(shader);
+      if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(result));
+      return result;
+    }
+
+    function texture() {
+      const image = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, image);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return image;
+    }
+
+    const passes = [program(skyFragment), program(composite)];
+    const time = gl.getUniformLocation(passes[0], 'uTime');
+    const textureHeight = Math.ceil(bitmap.height * skyHeight / height);
+    const skyTexture = texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, bitmap.width, textureHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const target = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, skyTexture, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Aurora render target is unavailable.');
+    const iceTexture = texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask);
+    gl.useProgram(passes[1]);
+    gl.uniform1i(gl.getUniformLocation(passes[1], 'uSky'), 0);
+    gl.uniform1i(gl.getUniformLocation(passes[1], 'uIce'), 1);
+    gl.bindVertexArray(gl.createVertexArray());
+    return {
+      bitmap,
+      render(timestamp) {
+        if (gl.isContextLost()) return false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, bitmap.width, textureHeight);
+        gl.useProgram(passes[0]);
+        gl.uniform1f(time, timestamp);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, bitmap.width, bitmap.height);
+        gl.useProgram(passes[1]);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, skyTexture);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, iceTexture);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        return true;
+      },
+    };
+  }
+
+  function canvasSky() {
+    const bitmap = layer(height, () => {}, .40);
+    const surface = bitmap.getContext('2d');
+    const lights = layer(skyHeight, () => {}, .34);
+    const sky = lights.getContext('2d');
+    const pixelWidth = width / lights.width;
+    const reflection = layer(reflectionHeight, () => {}, .40);
+    const ice = reflection.getContext('2d');
+    const stampSize = 192;
+    for (const curtain of curtains) {
+      const stamp = document.createElement('canvas');
+      stamp.width = 4;
+      stamp.height = stampSize;
+      const pixels = stamp.getContext('2d');
+      const gradient = pixels.createLinearGradient(0, 0, 0, stampSize);
+      gradient.addColorStop(0, `rgba(${curtain.high},0)`);
+      gradient.addColorStop(.45, `rgba(${curtain.high},.36)`);
+      gradient.addColorStop(.79, `rgba(${curtain.lip},.92)`);
+      gradient.addColorStop(.86, `rgba(${curtain.lip},.72)`);
+      gradient.addColorStop(1, `rgba(${curtain.lip},0)`);
+      pixels.fillStyle = gradient;
+      pixels.fillRect(0, 0, 4, stampSize);
+      curtain.stamp = stamp;
+    }
+
+    function spline(control, x) {
+      const position = x * 8, k = Math.min(7, Math.floor(position)), t = position - k;
+      const previous = control[Math.max(0, k - 1)], a = control[k];
+      const b = control[k + 1], following = control[Math.min(k + 2, 8)];
+      return a + .5 * t * (b - previous + t * (2 * previous - 5 * a + 4 * b - following
+        + t * (3 * a - previous - 3 * b + following)));
+    }
+
+    let last = -Infinity;
+    return {
+      bitmap,
+      render(time) {
+        if (Math.abs(time - last) < .039) return true;
+        last = time;
+        sky.clearRect(0, 0, width, skyHeight);
+        sky.globalCompositeOperation = 'lighter';
+        for (const curtain of curtains) {
+          const [left, right] = curtain.range;
+          for (let pixel = Math.max(0, Math.ceil(left * lights.width)); pixel < Math.min(lights.width, right * lights.width); pixel++) {
+            const column = pixel * pixelWidth;
+            const x = (pixel / lights.width - left) / (right - left);
+            const phase = time * (.121 + curtain.seed * .0017) - x * 8.9 + curtain.seed;
+            const folded = Math.max(0, Math.min(1, x + .029 * Math.sin(phase)));
+            const edge = spline(curtain.edge, folded) + curtain.movement * (Math.sin(phase)
+              + .38 * Math.sin(time * .103 + x * 14.7 - curtain.seed));
+            const center = (column / width - .50) / .119;
+            const detail = .78 + .17 * Math.sin(x * 44.09 + 4 * Math.sin(x * 15.6 + curtain.seed) - time * .092);
+            sky.globalAlpha = Math.max(0, spline(curtain.strength, folded) * .56 * detail * (1 - .88 * Math.exp(-(center ** 2))));
+            const span = curtain.span * (1.28 + .43 * Math.sin(x * 25.11 + curtain.seed));
+            sky.drawImage(curtain.stamp, column, edge - span * .80, pixelWidth, span);
+          }
+        }
+        sky.globalAlpha = 1;
+
+        ice.globalCompositeOperation = 'source-over';
+        ice.clearRect(0, 0, width, reflectionHeight);
+        ice.save();
+        ice.globalAlpha = .67;
+        ice.translate(0, reflectionHeight);
+        ice.scale(1, -1);
+        ice.drawImage(lights, 0, 0, lights.width, lights.height * .84, 0, 0, width, reflectionHeight);
+        ice.restore();
+        ice.globalCompositeOperation = 'destination-in';
+        ice.drawImage(mask, 0, 0, width, reflectionHeight);
+        const depth = ice.createLinearGradient(0, 0, 0, reflectionHeight);
+        depth.addColorStop(0, 'rgba(255,255,255,0)');
+        depth.addColorStop(.42, 'rgba(255,255,255,.78)');
+        depth.addColorStop(1, '#fff');
+        ice.fillStyle = depth;
+        ice.fillRect(0, 0, width, reflectionHeight);
+
+        surface.clearRect(0, 0, width, height);
+        surface.drawImage(lights, 0, 0, width, skyHeight);
+        surface.drawImage(reflection, 0, reflectionTop, width, reflectionHeight);
+        return true;
+      },
+    };
+  }
+
+  let live;
+  try { live = gpuSky(); } catch { live = null; }
+  let fallback;
+  return {
+    draw(time) {
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      ctx.drawImage(terrain, 0, 0, width, height);
+      if (!live || !live.render(time)) {
+        live = null;
+        if (!fallback) fallback = canvasSky();
+        fallback.render(time);
+      }
+      ctx.globalCompositeOperation = 'screen';
+      ctx.drawImage((live || fallback).bitmap, 0, 0, width, height);
+      ctx.globalCompositeOperation = 'source-over';
+    },
+  };
+}
+
+// Restored lacquer, foil, and frosted glass from the earlier Christmas balls.
+function createVintageBaubles() {
+  const random = seededRandom(684231);
+  const spriteSize = 96;
+  const scarlet = { highlight: '#ffcebc', light: '#ed4c53', middle: '#c12638', shade: '#52121e', edge: '#ba3745', cold: '#e5a4a3' };
+  const honey = { highlight: '#fff3c8', light: '#f4c565', middle: '#c78c31', shade: '#6b3e19', edge: '#dfb162', cold: '#fbe1a0' };
+  const silver = { highlight: '#f5faff', light: '#c9d8e4', middle: '#9eacbe', shade: '#42586b', edge: '#a7bdcb', cold: '#d6ecfa' };
+  const spruce = { highlight: '#cfecda', light: '#66aa82', middle: '#337653', shade: '#132d22', edge: '#569271', cold: '#a8c7ad' };
+
+  function makeSprite(palette, style, shape = 'round', metal = honey) {
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = spriteSize;
+    const brush = sprite.getContext('2d');
+    const centerX = 48;
+    const centerY = 58;
+    const shell = new Path2D();
+    if (shape === 'drop') {
+      shell.moveTo(48, 31);
+      shell.bezierCurveTo(34, 33, 26, 43, 27, 56);
+      shell.bezierCurveTo(28, 70, 36, 82, 48, 92);
+      shell.bezierCurveTo(60, 82, 68, 70, 69, 56);
+      shell.bezierCurveTo(70, 43, 62, 33, 48, 31);
+      shell.closePath();
+    } else {
+      shell.arc(centerX, centerY, 27, 0, TAU);
+    }
+
+    // Keep the reflections inside the lacquer, foil or frosted shell.
+    brush.save();
+    brush.clip(shell);
+    const body = brush.createRadialGradient(39, 44, 3, 51, 60, 37);
+    body.addColorStop(0, palette.highlight);
+    body.addColorStop(style === 'matte' ? .19 : .11, palette.light);
+    body.addColorStop(.53, palette.middle);
+    body.addColorStop(.79, palette.shade);
+    body.addColorStop(1, palette.edge);
+    brush.fillStyle = body;
+    brush.fillRect(18, 28, 60, 66);
+
+    const sky = brush.createLinearGradient(24, 49, 75, 64);
+    sky.addColorStop(0, 'transparent');
+    sky.addColorStop(.28, palette.cold);
+    sky.addColorStop(.73, palette.light);
+    sky.addColorStop(1, 'transparent');
+    brush.fillStyle = sky;
+    brush.globalAlpha = style === 'mirror' ? .30 : .15;
+    brush.beginPath();
+    brush.moveTo(18, 54);
+    brush.bezierCurveTo(34, 60, 56, 55, 78, 47);
+    brush.lineTo(78, 68);
+    brush.bezierCurveTo(54, 69, 36, 72, 18, 60);
+    brush.closePath();
+    brush.fill();
+
+    if (style === 'etched') {
+      brush.strokeStyle = palette.highlight;
+      brush.lineWidth = 1.05;
+      for (let groove = -3; groove <= 3; groove++) {
+        brush.globalAlpha = .18 + .10 * (1 - Math.abs(groove) / 3);
+        brush.beginPath();
+        brush.moveTo(centerX + groove * 3, 32);
+        brush.bezierCurveTo(centerX + groove * 9, 49, centerX + groove * 7, 73, centerX + groove * 1.7, 92);
+        brush.stroke();
+      }
+    } else if (style === 'matte') {
+      brush.globalAlpha = .36;
+      for (let fleck = 0; fleck < 155; fleck++) {
+        const sparkle = random();
+        brush.fillStyle = sparkle > .42 ? palette.highlight : palette.shade;
+        brush.fillRect(23 + random() * 50, 32 + random() * 52, .8 + sparkle * 1.25, .8 + sparkle);
+      }
+    }
+
+    brush.globalAlpha = style === 'matte' ? .36 : .72;
+    brush.strokeStyle = palette.highlight;
+    brush.lineWidth = style === 'mirror' ? 2.7 : 1.7;
+    brush.lineCap = 'round';
+    brush.beginPath();
+    brush.ellipse(43, 55, 19, 16, -.81, 3.22, 4.74);
+    brush.stroke();
+    brush.restore();
+
+    brush.strokeStyle = palette.edge;
+    brush.lineWidth = 1.1;
+    brush.globalAlpha = .58;
+    brush.stroke(shell);
+    brush.globalAlpha = 1;
+
+    // A crimped cap and loop catch the same light as the shell.
+    brush.strokeStyle = metal.cold;
+    brush.lineWidth = 1.65;
+    brush.beginPath();
+    brush.ellipse(48, 23, 4, 5.4, .12, 0, TAU);
+    brush.stroke();
+    const cap = brush.createLinearGradient(39, 28, 56, 28);
+    cap.addColorStop(0, metal.shade);
+    cap.addColorStop(.28, metal.light);
+    cap.addColorStop(.49, metal.highlight);
+    cap.addColorStop(.68, metal.middle);
+    cap.addColorStop(1, metal.shade);
+    brush.fillStyle = cap;
+    brush.beginPath();
+    brush.roundRect(40, 26, 16, 9, [1, 1, 3, 3]);
+    brush.fill();
+    return sprite;
+  }
+
+  const sprites = {
+    red: [makeSprite(scarlet, 'mirror'), makeSprite(scarlet, 'mirror', 'drop')],
+    gold: [makeSprite(honey, 'etched'), makeSprite(honey, 'etched', 'drop')],
+    silver: [makeSprite(silver, 'matte', 'round', silver)],
+    spruce: [makeSprite(spruce, 'mirror')],
+  };
+
+  // Height, azimuth, branch radius factor, diameter, material, and shell variant.
+  const layout = [
+    [0.1367, 5.6655, 0.8929, 14.91, 'red', 0],
+    [0.1376, 1.2673, 0.9310, 16.29, 'gold', 0],
+    [0.1368, 2.3838, 0.9176, 15.40, 'silver', 0],
+    [0.1367, 4.5321, 0.9038, 17.35, 'gold', 0],
+    [0.2165, 2.9806, 0.9492, 14.78, 'gold', 0],
+    [0.2194, 4.0310, 0.8519, 13.28, 'red', 0],
+    [0.2184, 5.2446, 0.8898, 14.47, 'gold', 0],
+    [0.2179, 1.3954, 0.8999, 14.80, 'spruce', 0],
+    [0.2938, 5.3800, 0.9307, 15.52, 'red', 0],
+    [0.3428, 0.5584, 0.8577, 14.40, 'silver', 0],
+    [0.3126, 2.3733, 0.9449, 10.56, 'red', 0],
+    [0.3126, 3.4287, 0.8784, 11.16, 'gold', 0],
+    [0.3960, 0.7867, 0.9595, 10.94, 'gold', 0],
+    [0.4017, 2.5398, 0.8543, 14.88, 'red', 0],
+    [0.3978, 4.9931, 0.8962, 15.18, 'gold', 0],
+    [0.4282, 5.3887, 0.9345, 14.16, 'red', 1],
+    [0.4949, 3.1841, 0.9594, 14.73, 'red', 0],
+    [0.4974, 3.9886, 0.8873, 11.32, 'silver', 0],
+    [0.5185, 0.5582, 0.9132, 10.20, 'red', 0],
+    [0.4963, 2.6139, 0.9558, 12.68, 'gold', 1],
+    [0.5985, 5.0683, 0.8751, 12.31, 'gold', 0],
+    [0.5905, 2.4530, 0.8805, 12.46, 'spruce', 0],
+    [0.5930, 3.0236, 0.8720, 11.51, 'gold', 0],
+    [0.6362, 1.0704, 0.8508, 10.54, 'red', 0],
+    [0.6756, 3.1923, 0.9014, 9.43, 'gold', 0],
+    [0.7144, 5.8034, 0.9243, 10.56, 'red', 0],
+    [0.7622, 4.2680, 0.9496, 8.69, 'gold', 0],
+    [0.7509, 5.4865, 0.8849, 8.28, 'red', 1],
+    [0.7715, 2.2933, 0.8720, 9.50, 'silver', 0],
+    [0.8452, 1.1127, 0.9612, 10.56, 'spruce', 0],
+    [0.8429, 2.8316, 0.9377, 8.45, 'gold', 1],
+  ];
+  const ornaments = layout.map(([height, angle, shell, diameter, material, finish], index) => ({
+    height,
+    angle,
+    radius: TREE_RADIUS * (1 - height) ** TREE_TAPER * shell,
+    diameter,
+    sprite: sprites[material][finish] ?? sprites[material][0],
+    start: SETTINGS.phases.decor + .15 + .70 * height + .29 * random(),
+    phase: index * 2.3999632,
+    light: .76 + .18 * random(),
+    front: 0,
+    screen: {},
+  }));
+
+  return function drawVintageBaubles(context, time, camera) {
+    if (time < SETTINGS.phases.decor) return;
+    const rotation = time * SETTINGS.rotationSpeed;
+    const [cosYaw, sinYaw] = camera.orientation;
+    for (const ornament of ornaments) {
+      const angle = ornament.angle + rotation;
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const y = TREE_HEIGHT * ornament.height;
+      const radius = ornament.radius * (1 + .007 * Math.sin(time * .93 + y * 3.1));
+      ornament.front = sine * cosYaw + cosine * sinYaw;
+      projectScenePoint(camera, cosine * radius, y, sine * radius, 16 / 9, ornament.screen);
+    }
+    ornaments.sort((left, right) => left.front - right.front);
+
+    for (const ornament of ornaments) {
+      const appear = smooth(ornament.start, ornament.start + .71, time);
+      const face = smooth(-.12, .62, ornament.front);
+      const alpha = appear * face * ornament.light;
+      if (alpha < .015) continue;
+      const { x, y, scale } = ornament.screen;
+      const diameter = ornament.diameter * scale;
+      const size = diameter * spriteSize / 54;
+      const swing = Math.sin(time * 1.27 + ornament.phase) * .13 + .045 * Math.cos(ornament.angle + rotation);
+
+      context.save();
+      context.globalAlpha = alpha;
+      context.translate(800 * (1 + x), 450 * (1 - y));
+      context.rotate(swing);
+      context.strokeStyle = 'rgba(158, 193, 215, .61)';
+      context.lineWidth = .63;
+      context.beginPath();
+      context.moveTo(0, -diameter * .50);
+      context.lineTo(0, 1.1);
+      context.stroke();
+      context.drawImage(ornament.sprite, -size * .5, -size * .24, size, size);
+      context.restore();
+    }
+  };
+}
+
+function createChristmasDecor() {
+  const spriteSize = 140;
+  const resolution = 2;
+  const appearance = SETTINGS.phases.decor;
+  const amber = { halo: '#e8a258', line: '#ffdda3', shadow: '#21152b', grains: ['#e7a261', '#ffce86', '#ffe7ad', '#fff6d9'] };
+  const ice = { halo: '#7ebceb', line: '#def8ff', shadow: '#111f3b', grains: ['#86bce7', '#baecff', '#dcf9ff', '#f4ffff'] };
+
+  function createSprite() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = spriteSize * resolution;
+    const context = canvas.getContext('2d');
+    context.scale(resolution, resolution);
+    context.translate(spriteSize / 2, spriteSize / 2);
+    context.lineCap = context.lineJoin = 'round';
+    return { canvas, context };
+  }
+
+  function cubic(start, shoulder, bend, end, count = 25) {
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const t = index / count, s = 1 - t;
+      return [0, 1].map((axis) => start[axis] * s ** 3 + 3 * shoulder[axis] * s * s * t
+        + 3 * bend[axis] * s * t * t + end[axis] * t ** 3);
+    });
+  }
+
+  function ellipse(x, y, width, height, from = 0, to = TAU) {
+    return Array.from({ length: 41 }, (_, index) => {
+      const angle = mix(from, to, index / 40);
+      return [x + width * Math.cos(angle), y + height * Math.sin(angle)];
+    });
+  }
+
+  // A thin connected light keeps the motif readable at small sizes. The visible grain comes from separate dots.
+  function stitch(context, points, palette, random, strength = 1, density = 1) {
+    context.save();
+    context.beginPath();
+    context.moveTo(...points[0]);
+    for (let i = 1; i < points.length; i++) context.lineTo(...points[i]);
+    context.strokeStyle = palette.shadow;
+    context.globalAlpha = .49 * strength;
+    context.lineWidth = 5.4;
+    context.stroke();
+    context.strokeStyle = palette.halo;
+    context.globalAlpha = .24 * strength;
+    context.lineWidth = 6.1;
+    context.stroke();
+    context.strokeStyle = palette.line;
+    context.globalAlpha = .86 * strength;
+    context.lineWidth = 2.15;
+    context.stroke();
+
+    for (let i = 1; i < points.length; i++) {
+      const [x0, y0] = points[i - 1];
+      const [x1, y1] = points[i];
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      const count = Math.max(1, Math.round(length * .37 * density));
+      for (let point = 0; point < count; point++) {
+        if (random() < .15) continue;
+        const t = (point + random()) / count;
+        const scatter = random() ** 2.6 * 2.65;
+        const direction = random() * TAU;
+        const x = mix(x0, x1, t) + Math.cos(direction) * scatter;
+        const y = mix(y0, y1, t) + Math.sin(direction) * scatter;
+        const bright = random();
+        context.globalAlpha = strength * (.40 + .59 * bright);
+        context.fillStyle = palette.grains[Math.floor(random() * palette.grains.length)];
+        context.beginPath();
+        context.arc(x, y, .74 + bright ** 1.93 * 1.94, 0, TAU);
+        context.fill();
+      }
+    }
+    context.restore();
+  }
+
+  function node(context, x, y, palette, radius, alpha) {
+    const bloom = context.createRadialGradient(x, y, 0, x, y, radius);
+    bloom.addColorStop(0, palette.grains[3]);
+    bloom.addColorStop(.29, palette.grains[2]);
+    bloom.addColorStop(1, `${palette.halo}00`);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle = bloom;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    context.restore();
+  }
+
+  function makeBell(flare, seed) {
+    const { canvas, context } = createSprite();
+    const random = seededRandom(seed);
+    const left = cubic([-7, -42], [-34, -43], [-23, 3], [-flare, 28]);
+    const right = left.map(([x, y]) => [-x, y]);
+    stitch(context, left, amber, random, .99);
+    stitch(context, right, amber, random, .72);
+    stitch(context, ellipse(0, -49, 5.4, 6.8), amber, random, .85);
+    stitch(context, cubic([-8, -41], [-5, -44], [5, -44], [8, -41], 9), amber, random, .78);
+
+    for (const rib of [-.59, -.25, .18, .59]) {
+      const strand = cubic([rib * 11, -39], [rib * 38, -33], [rib * 27, 10], [rib * flare, 25]);
+      stitch(context, strand, amber, random, rib < 0 ? .51 : .36, .64);
+    }
+
+    stitch(context, ellipse(0, 29.5, flare, 8.8, Math.PI, TAU), amber, random, .61);
+    stitch(context, ellipse(0, 29.5, flare, 9.7, 0, Math.PI), amber, random, 1);
+    stitch(context, ellipse(0, 24.4, flare - 5, 7.1, .14, Math.PI - .14), amber, random, .48);
+    stitch(context, [[0, 26], [1.9, 42]], amber, random, .64);
+    stitch(context, ellipse(1.9, 44.4, 4.5, 4.7), amber, random, .66);
+    node(context, 1.4, 43.5, amber, 5.1, .82);
+    node(context, -flare + 7, 34, amber, 5.0, .73);
+    node(context, -17, -36, amber, 4.4, .67);
+    return { canvas, span: flare * 2 + 3, attachY: spriteSize / 2 - 55 };
+  }
+
+  function makeSnowflake(length, cutout, seed) {
+    const { canvas, context } = createSprite();
+    const random = seededRandom(seed);
+    const hub = 12 + cutout * 4;
+    const hubPoints = Array.from({ length: 7 }, (_, arm) => {
+      const angle = arm * Math.PI / 3;
+      return [Math.sin(angle) * hub, -Math.cos(angle) * hub];
+    });
+    stitch(context, hubPoints, ice, random, .85);
+    for (let arm = 0; arm < 6; arm++) {
+      const angle = arm * Math.PI / 3;
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const point = (x, y) => [x * cosine - y * sine, x * sine + y * cosine];
+      const strength = .72 + .24 * random();
+      stitch(context, [point(0, -hub), point(0, -length + 9)], ice, random, strength);
+      for (const side of [-1, 1]) {
+        const branch = 24 + cutout * 3;
+        stitch(context, [point(0, -branch), point(side * (9 + cutout * 4), -branch - 9),
+          point(side * (14 + cutout), -branch - 10)], ice, random, strength * .81);
+        stitch(context, [point(0, -length + 17), point(side * (8.8 - cutout), -length + 9),
+          point(side * (11.8 - cutout), -length + 7)], ice, random, strength * .69);
+      }
+      stitch(context, [point(0, -length + 11), point(4, -length + 4),
+        point(0, -length - 1), point(-4, -length + 4), point(0, -length + 11)], ice, random, strength * .82);
+      const [x, y] = point(0, -length + 1.3);
+      node(context, x, y, ice, 4.8 + 1.8 * random(), .65 + .30 * random());
+    }
+    return { canvas, span: 2 * (length + 3), attachY: spriteSize / 2 - length };
+  }
+
+  const bellArt = [makeBell(39, 78253), makeBell(43, 64758), makeBell(46, 88151)];
+  const snowArt = [makeSnowflake(51, .18, 97240), makeSnowflake(54, .66, 81852), makeSnowflake(56, 1.1, 22716)];
+  const layouts = [
+    { h: .475, angle: .12, shell: .91, diameter: 28.0, onset: .02, bell: true, art: bellArt[1] },
+    { h: .681, angle: 2.20, shell: .90, diameter: 25.6, onset: .30, bell: true, art: bellArt[0] },
+    { h: .339, angle: 4.30, shell: .93, diameter: 30.3, onset: .56, bell: true, art: bellArt[2] },
+    { h: .827, angle: -.19, shell: .96, diameter: 23.7, onset: .37, bell: true, art: bellArt[0] },
+    { h: .577, angle: -.41, shell: .94, diameter: 28.0, onset: .62, bell: true, art: bellArt[1] },
+    { h: .371, angle: -.33, shell: .87, diameter: 32.6, onset: .24, bell: false, art: snowArt[0] },
+    { h: .574, angle: 1.49, shell: .96, diameter: 28.8, onset: .43, bell: false, art: snowArt[2] },
+    { h: .763, angle: 3.11, shell: .92, diameter: 26.2, onset: .70, bell: false, art: snowArt[0] },
+    { h: .521, angle: 4.88, shell: .91, diameter: 30.6, onset: .84, bell: false, art: snowArt[1] },
+    { h: .710, angle: .36, shell: .90, diameter: 26.8, onset: .53, bell: false, art: snowArt[2] },
+    { h: .424, angle: 1.72, shell: .94, diameter: 31.1, onset: .68, bell: false, art: snowArt[0] },
+    { h: .632, angle: 4.05, shell: .96, diameter: 28.5, onset: .77, bell: false, art: snowArt[1] },
+    { h: .329, angle: 1.24, shell: .93, diameter: 29.2, onset: .23, bell: true, art: bellArt[1] },
+    { h: .756, angle: 1.49, shell: .93, diameter: 25.0, onset: .51, bell: true, art: bellArt[0] },
+    { h: .414, angle: 3.58, shell: .90, diameter: 27.5, onset: .72, bell: true, art: bellArt[2] },
+    { h: .303, angle: .11, shell: .91, diameter: 31.9, onset: .18, bell: false, art: snowArt[1] },
+    { h: .502, angle: 1.61, shell: .94, diameter: 30.0, onset: .56, bell: false, art: snowArt[2] },
+    { h: .635, angle: .19, shell: .91, diameter: 28.8, onset: .35, bell: false, art: snowArt[0] },
+    { h: .805, angle: .60, shell: .94, diameter: 26.1, onset: .76, bell: false, art: snowArt[1] },
+    { h: .690, angle: 5.20, shell: .93, diameter: 29.5, onset: .66, bell: false, art: snowArt[2] },
+  ];
+  const ornaments = layouts.map((item, index) => ({
+    ...item,
+    radius: TREE_RADIUS * (1 - item.h) ** TREE_TAPER * item.shell,
+    phase: index * 2.3999632 + .72,
+    point: {},
+  }));
+
+  return function drawChristmasDecor(context, time, camera) {
+    if (time < appearance) return;
+    const rotation = time * SETTINGS.rotationSpeed;
+    const [cosYaw, sinYaw] = camera.orientation;
+    for (const item of ornaments) {
+      const angle = item.angle + rotation;
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const worldY = TREE_HEIGHT * item.h;
+      const radius = item.radius * (1 + .007 * Math.sin(time * .93 + worldY * 3.1));
+      item.front = sine * cosYaw + cosine * sinYaw;
+      projectScenePoint(camera, cosine * radius, worldY, sine * radius, 16 / 9, item.point);
+    }
+    ornaments.sort((a, b) => a.front - b.front);
+
+    for (const item of ornaments) {
+      const age = time - appearance - item.onset;
+      if (age <= 0) continue;
+      const rise = smooth(0, .57, age);
+      const face = smooth(-.46, .39, item.front);
+      const breath = .96 + .04 * Math.sin(time * 1.24 + item.phase);
+      const alpha = rise * (.14 + .86 * face) * breath;
+      const { x, y, scale } = item.point;
+      const diameter = item.diameter * scale * (.98 + .09 * rise);
+      const textureScale = diameter / item.art.span;
+      const drawSize = spriteSize * textureScale;
+      const stringLength = diameter * (item.bell ? .23 : .20);
+      const swing = (.132 + .044 * (1 - rise)) * Math.sin(time * 1.61 + item.phase)
+        + .028 * Math.cos(time * 2.14 - item.phase);
+
+      context.save();
+      context.globalAlpha = alpha;
+      context.translate(800 * (1 + x), 450 * (1 - y));
+      context.rotate(swing);
+      context.lineWidth = .62;
+      context.strokeStyle = item.bell ? 'rgba(245,218,161,.52)' : 'rgba(179,227,244,.52)';
+      context.beginPath();
+      context.moveTo(0, -.6);
+      context.lineTo(0, stringLength + .5);
+      context.stroke();
+      context.scale((item.bell ? .91 : .80) + .14 * face, 1);
+      context.drawImage(item.art.canvas, -drawSize / 2, stringLength - item.art.attachY * textureScale, drawSize, drawSize);
+
+      const gleam = Math.max(0, Math.sin(time * 1.01 + item.phase + .39)) ** 6;
+      context.globalAlpha = alpha * gleam * .73;
+      context.fillStyle = item.bell ? '#fff0c3' : '#effdff';
+      context.beginPath();
+      context.arc(-diameter * .18, stringLength + diameter * (item.bell ? .46 : .29), .70 + .24 * scale, 0, TAU);
+      context.fill();
+      context.restore();
+    }
+  };
+}
+
+/*
+Copyright 2024 The Pinyon Project Authors (https://github.com/SorkinType/Pinyon)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+// Pinyon Script outlines are shaped and spaced into a fixed greeting with no font to load.
+function createGreeting() {
+  const outlines = ["M63.79 0.08Q61.15 0.08 59.97 -0.98Q58.79 -2.04 58.97 -3.58Q59.09 -4.69 60.49 -7.12Q61.88 -9.54 65.96 -14.31Q70.73 -19.81 76.55 -25.41Q82.36 -31.01 88.38 -36.28Q94.4 -41.55 99.95 -46.12Q105.5 -50.7 109.77 -54.12Q107.69 -52.89 105.11 -51.12Q102.53 -49.35 98.76 -46.57Q94.99 -43.78 89.46 -39.55Q83.93 -35.31 75.97 -29.12Q71.99 -26.04 64.39 -19.7Q56.78 -13.35 46.4 -3.69Q43.89 -1.35 42.99 -0.81Q42.08 -0.27 41.61 -0.27Q41.31 -0.27 41.02 -0.65Q40.74 -1.04 40.84 -1.88Q41.2 -5.12 44.3 -10.37Q47.4 -15.62 52.74 -22.25Q58.09 -28.89 65.24 -36.31Q72.38 -43.74 80.8 -51.35Q78.16 -49.39 71.08 -43.47Q63.99 -37.54 51.38 -26.43Q40.44 -16.81 31.91 -10.91Q23.38 -5 17.02 -2.27Q11.58 0.04 7.6 0.04Q3.54 0.04 1.66 -1.35Q-0.21 -2.73 0.03 -4.89Q0.23 -6.65 1.66 -7.52Q3.1 -8.39 4.44 -8.39Q5.13 -8.39 5.84 -7.96Q6.55 -7.54 6.45 -6.62Q6.36 -5.89 5.56 -5.29Q4.76 -4.69 3.77 -4.69Q3.2 -4.69 2.67 -4.77Q2.14 -4.85 1.74 -5.12Q1.72 -4.96 1.69 -4.85Q1.65 -4.73 1.64 -4.65Q1.46 -3 2.99 -2Q4.52 -1 7.67 -1Q10.87 -1 15.23 -2.69Q19.59 -4.39 25.72 -8.33Q31.85 -12.27 40.29 -18.96Q48.74 -25.66 60.1 -35.62Q69.64 -43.97 75.68 -48.64Q81.71 -53.32 84.71 -55.2Q87.71 -57.09 88.1 -57.09Q88.4 -57.09 88.83 -56.99Q89.25 -56.89 89.23 -56.7Q89.2 -56.47 88.5 -55.97Q88.02 -55.62 87.34 -55.12Q86.66 -54.62 85.66 -53.82Q84.42 -52.74 81.78 -49.84Q79.14 -46.93 75.63 -42.83Q72.12 -38.74 68.15 -33.97Q64.18 -29.2 60.26 -24.35Q56.35 -19.5 52.9 -15.16Q49.45 -10.81 46.93 -7.48Q44.42 -4.15 43.33 -2.5Q48.58 -7.35 52.84 -11.19Q57.1 -15.04 61 -18.41Q64.9 -21.77 68.97 -25.12Q73.04 -28.47 77.88 -32.26Q82.71 -36.04 88.86 -40.78Q97.04 -46.97 102.43 -50.57Q107.83 -54.16 110.98 -55.68Q114.14 -57.2 115.48 -57.2Q115.91 -57.2 115.87 -56.89Q115.84 -56.62 114.64 -55.93Q113.44 -55.24 112.03 -54.24Q107.38 -50.89 101.8 -45.68Q96.22 -40.47 90.29 -34.28Q84.37 -28.08 78.55 -21.7Q72.73 -15.31 67.6 -9.62Q65.27 -6.96 64.14 -5.6Q63.02 -4.23 62.69 -3.64Q62.36 -3.04 62.31 -2.58Q62.13 -0.96 64.64 -0.96Q65.89 -0.96 68.09 -1.52Q70.29 -2.08 72.75 -3.14Q75.2 -4.19 77.1 -5.69Q77.31 -5.62 77.26 -5.19Q77.19 -4.62 76.94 -4.31Q74.93 -2.92 72.4 -1.94Q69.87 -0.96 67.56 -0.44Q65.25 0.08 63.79 0.08Z", "M88.92 0.23Q84.69 0.23 83.09 -1.73Q81.5 -3.69 81.73 -6.54Q81.92 -8.62 83.2 -11.16Q84.48 -13.69 85.71 -15.04Q89.36 -19 93.35 -21.5Q97.35 -24 101.05 -25.18Q104.75 -26.35 107.47 -26.35Q110.11 -26.35 111.08 -25.58Q112.05 -24.81 111.98 -23.81Q111.94 -22.31 109.8 -20.33Q107.65 -18.35 102.59 -16.04Q97.54 -13.73 88.65 -11.19Q86.9 -9.04 86.2 -7.48Q85.51 -5.92 85.37 -4.69Q85.17 -2.89 86.42 -1.88Q87.67 -0.88 89.52 -0.88Q93.59 -0.88 97.31 -2.25Q101.03 -3.62 104.22 -5.69Q107.41 -7.77 109.9 -9.91Q112.39 -12.04 113.99 -13.64Q115.6 -15.23 116.12 -15.62L116.95 -14.96Q116.25 -14.46 114.52 -12.77Q112.8 -11.08 110.2 -8.89Q107.6 -6.69 104.29 -4.62Q100.99 -2.54 97.1 -1.15Q93.2 0.23 88.92 0.23ZM89.8 -12.54Q98.48 -15.16 103.63 -17.95Q108.78 -20.73 109.07 -23.27Q109.31 -25.43 107.06 -25.43Q104.17 -25.43 100.49 -22.66Q96.8 -19.89 91.72 -14.62Q90.64 -13.54 89.8 -12.54Z", "M121.27 0.08Q118.85 0.08 117.46 -1.02Q116.07 -2.12 116.27 -3.89Q116.62 -6.96 122.16 -11.31Q127.71 -15.66 136.93 -20.81Q132.6 -21.47 129.49 -22.12Q126.39 -22.77 124.57 -23.54Q123.54 -22 121.64 -19.77Q119.75 -17.54 116.91 -14.96Q114.98 -13.16 114.03 -12.43Q113.08 -11.69 112.75 -11.56Q112.41 -11.43 112.35 -11.35Q112.22 -11.31 112.23 -11.58Q112.24 -11.85 112.3 -12Q112.32 -12.16 113.03 -12.73Q113.74 -13.31 116.08 -15.62Q118.51 -18.04 120.44 -20.23Q122.37 -22.43 123.47 -24.08Q122.01 -24.97 121.87 -26.04Q121.73 -27.89 123.07 -29.39Q124.4 -30.89 126.26 -30.89Q128.55 -30.89 128.36 -29.12Q128.26 -28.24 127.8 -27.62Q127.34 -27 126.89 -26.43Q126.02 -25.62 125.88 -24.39Q125.84 -24 127.28 -23.56Q128.72 -23.12 130.86 -22.72Q132.99 -22.31 135.08 -22.02Q137.16 -21.73 138.37 -21.66Q139.18 -21.62 139.35 -21.41Q139.52 -21.2 139.51 -21.08Q139.47 -20.7 138.12 -19.81Q135.56 -18.2 132.79 -15.91Q130.03 -13.62 127.59 -11.17Q125.16 -8.73 123.57 -6.58Q121.99 -4.42 121.84 -3.04Q121.63 -1.23 123.28 -1.23Q125.39 -1.23 128.04 -2.5Q130.69 -3.77 133.48 -5.69Q136.27 -7.62 138.77 -9.67Q141.27 -11.73 143.1 -13.37Q144.92 -15 145.64 -15.62L146.43 -14.96Q145.39 -14.16 143.44 -12.41Q141.5 -10.66 138.92 -8.52Q136.35 -6.39 133.38 -4.42Q130.42 -2.46 127.34 -1.19Q124.25 0.08 121.27 0.08Z", "M150.75 0.08Q148.33 0.08 146.94 -1.02Q145.55 -2.12 145.75 -3.89Q146.09 -6.96 151.64 -11.31Q157.18 -15.66 166.41 -20.81Q162.07 -21.47 158.97 -22.12Q155.87 -22.77 154.05 -23.54Q153.01 -22 151.12 -19.77Q149.23 -17.54 146.39 -14.96Q144.46 -13.16 143.51 -12.43Q142.56 -11.69 142.22 -11.56Q141.88 -11.43 141.83 -11.35Q141.7 -11.31 141.71 -11.58Q141.72 -11.85 141.78 -12Q141.79 -12.16 142.51 -12.73Q143.22 -13.31 145.55 -15.62Q147.99 -18.04 149.92 -20.23Q151.85 -22.43 152.94 -24.08Q151.49 -24.97 151.35 -26.04Q151.21 -27.89 152.55 -29.39Q153.88 -30.89 155.74 -30.89Q158.03 -30.89 157.83 -29.12Q157.73 -28.24 157.28 -27.62Q156.82 -27 156.36 -26.43Q155.49 -25.62 155.36 -24.39Q155.31 -24 156.75 -23.56Q158.2 -23.12 160.33 -22.72Q162.47 -22.31 164.56 -22.02Q166.64 -21.73 167.84 -21.66Q168.66 -21.62 168.83 -21.41Q169 -21.2 168.99 -21.08Q168.95 -20.7 167.59 -19.81Q165.03 -18.2 162.27 -15.91Q159.51 -13.62 157.07 -11.17Q154.63 -8.73 153.05 -6.58Q151.47 -4.42 151.32 -3.04Q151.11 -1.23 152.75 -1.23Q154.87 -1.23 157.52 -2.5Q160.17 -3.77 162.96 -5.69Q165.75 -7.62 168.25 -9.67Q170.75 -11.73 172.57 -13.37Q174.4 -15 175.12 -15.62L175.91 -14.96Q174.87 -14.16 172.92 -12.41Q170.97 -10.66 168.4 -8.52Q165.83 -6.39 162.86 -4.42Q159.89 -2.46 156.81 -1.19Q153.73 0.08 150.75 0.08Z", "M144.85 30.27Q142.99 30.27 142.13 29.43Q141.28 28.58 141.38 27.7Q141.61 25.62 144.6 23.1Q147.58 20.58 154.63 17.27Q161.68 13.96 174.02 9.54Q178.04 5.65 182.92 0.73Q187.8 -4.19 193.84 -10.31L193.38 -10.46Q190.7 -8.16 186.78 -5.71Q182.85 -3.27 178.69 -1.6Q174.52 0.08 171.02 0.08Q166.18 0.08 166.54 -3.12Q166.69 -4.5 167.4 -5.94Q168.1 -7.39 169.94 -9.69Q171.77 -12 175.37 -15.96Q177.6 -18.12 180.68 -20.66Q183.75 -23.2 187.32 -26.12Q188.69 -26 189.35 -25.95Q190.02 -25.89 191.01 -25.89Q192.91 -25.89 194.09 -26Q190.84 -23.62 188.86 -21.95Q186.88 -20.27 185.26 -18.75Q183.64 -17.23 181.39 -15.31Q180.29 -14.31 178.37 -12.62Q176.45 -10.92 174.44 -9.02Q172.43 -7.12 171.01 -5.42Q169.59 -3.73 169.47 -2.69Q169.33 -1.42 170.08 -1.17Q170.83 -0.92 171.48 -0.92Q175.37 -0.92 179.72 -2.9Q184.07 -4.89 188.21 -7.91Q192.36 -10.92 195.61 -14.08Q200.5 -18.39 203.48 -21.23Q206.45 -24.08 208.4 -26Q208.87 -25.93 209.59 -25.83Q210.31 -25.74 211.05 -25.74Q211.61 -25.74 212.61 -25.77Q213.61 -25.81 214.18 -25.89L197.28 -9.39Q192.62 -4.42 188.63 -0.27Q184.64 3.89 181.18 7.35Q187.43 4.81 191.73 2.56Q196.02 0.31 199.41 -2.17Q202.8 -4.65 206.28 -7.89Q209.75 -11.12 214.41 -15.62L215.24 -14.96Q211.22 -11.12 208.07 -8.23Q204.91 -5.35 202.06 -3.08Q199.21 -0.81 196.06 1.13Q192.9 3.08 188.93 4.96Q184.96 6.85 179.48 9.04Q172.62 15.89 167.67 20.08Q162.73 24.27 158.93 26.49Q155.14 28.7 151.81 29.49Q148.48 30.27 144.85 30.27ZM145.14 29.24Q147.56 29.24 149.98 28.47Q152.4 27.7 155.41 25.75Q158.41 23.81 162.51 20.27Q166.6 16.73 172.32 11.19Q162.05 14.93 155.6 17.85Q149.16 20.77 146.08 23.14Q143.01 25.5 142.76 27.7Q142.71 28.12 143.26 28.68Q143.8 29.24 145.14 29.24Z", "M254.83 10.08Q254.05 10.08 253.08 7.19Q252.11 4.31 252.38 -0.04Q248.5 -0.54 246.13 -2.94Q243.77 -5.35 244.25 -9.66Q244.78 -14.35 247.85 -19.37Q250.92 -24.39 255.65 -29.2Q250.8 -30.2 248.66 -32.95Q246.53 -35.7 246.93 -39.24Q247.25 -42.12 250.01 -45.12Q252.77 -48.12 257.27 -50.7Q261.77 -53.28 267.33 -54.86Q272.89 -56.43 278.81 -56.43Q280.24 -56.43 281.26 -56.26Q282.28 -56.09 282.24 -55.78Q282.21 -55.47 281.64 -55.47Q281.17 -55.47 280.38 -55.55Q279.59 -55.62 278.51 -55.62Q274.18 -55.62 269.18 -54.16Q264.17 -52.7 259.63 -50.18Q255.09 -47.66 252.05 -44.43Q249.01 -41.2 248.61 -37.66Q248.33 -35.2 250.36 -33.06Q252.39 -30.93 256.53 -30.08Q261.49 -34.93 267.63 -39.24Q273.78 -43.55 280.41 -46.83Q287.05 -50.12 293.49 -52.01Q299.92 -53.89 305.46 -53.89Q307.31 -53.89 308.47 -53.26Q309.64 -52.62 309.46 -51.05Q309.16 -48.43 306.06 -45.47Q302.97 -42.51 297.98 -39.66Q292.99 -36.81 286.93 -34.43Q280.87 -32.04 274.56 -30.52Q268.25 -29 262.65 -28.77Q256.22 -23.12 251.83 -17.66Q247.43 -12.19 246.98 -8.19Q246.64 -5.15 248.15 -3.4Q249.66 -1.65 252.5 -1.12Q253.09 -6.39 255.82 -11.25Q258.55 -16.12 262.65 -19.95Q266.76 -23.77 271.57 -25.99Q276.38 -28.2 281.17 -28.2Q284.8 -28.2 286.56 -26.72Q288.32 -25.24 288.05 -22.81Q287.67 -19.5 284.85 -15.56Q282.03 -11.62 277.38 -8.06Q272.72 -4.5 266.82 -2.21Q260.92 0.08 254.4 0.08Q253.88 0.08 253.62 0.04Q253.48 2.12 253.7 4.94Q253.92 7.77 255.12 9.39Q255.27 9.58 255.26 9.69Q255.25 9.81 255.24 9.89Q255.22 10.08 254.83 10.08ZM263.85 -29.81Q268.65 -30.24 274.5 -31.93Q280.36 -33.62 286.23 -36.04Q292.1 -38.47 297.05 -41.2Q302 -43.93 305.1 -46.49Q308.2 -49.05 308.41 -50.93Q308.53 -52.05 307.66 -52.51Q306.78 -52.97 305.27 -52.97Q302.07 -52.97 297.18 -51.07Q292.3 -49.16 286.57 -45.87Q280.84 -42.58 274.98 -38.45Q269.11 -34.31 263.85 -29.81ZM254.98 -0.92Q258.49 -0.92 262.39 -2.62Q266.3 -4.31 270.06 -7.02Q273.83 -9.73 276.94 -12.87Q280.06 -16 282.02 -19Q283.98 -22 284.22 -24.16Q284.56 -27.16 280.58 -27.16Q276.91 -27.16 272.53 -25.14Q268.15 -23.12 264.1 -19.54Q260.05 -15.96 257.2 -11.21Q254.35 -6.46 253.74 -1L253.74 -0.96Q254.03 -0.92 254.36 -0.92Q254.68 -0.92 254.98 -0.92Z", "M307.6 0.08Q305.62 0.08 303.83 -0.73Q302.04 -1.54 302.19 -2.89Q302.3 -3.92 303 -5.33Q303.7 -6.73 305.92 -9.19Q308.14 -11.66 312.86 -15.89Q316.65 -19.31 318.16 -21.2Q319.67 -23.08 319.78 -24Q319.84 -24.54 319.47 -24.97Q319.11 -25.39 317.9 -25.39Q316.91 -25.39 315.14 -24.89Q313.38 -24.39 311.21 -23.2Q307.56 -21.12 302.02 -16.79Q296.48 -12.46 289.33 -5.42L284.83 -0.73Q284.15 -0.85 283.55 -0.88Q282.95 -0.92 282.34 -0.92Q280.79 -0.92 279.71 -0.79Q278.64 -0.65 278.15 -0.54L332.83 -61.36Q333.39 -61.32 334.31 -61.24Q335.23 -61.16 336.96 -61.2Q337.31 -61.2 337.79 -61.26Q338.27 -61.32 338.84 -61.36L290.01 -8.39L290.18 -7.96Q297.55 -14.73 302.61 -18.6Q307.67 -22.47 310.95 -24.31Q313.25 -25.54 315.13 -25.95Q317.01 -26.35 318.4 -26.35Q321.21 -26.35 322.26 -25.14Q323.31 -23.93 323.06 -22.47Q322.8 -20.93 321.48 -18.79Q320.16 -16.66 317.15 -13.48Q314.13 -10.31 308.77 -5.65Q306.37 -3.58 305.85 -2.98Q305.33 -2.39 305.27 -1.88Q305.23 -1.5 306.15 -1.25Q307.08 -1 308.24 -1Q310.97 -1 313.91 -2.35Q316.84 -3.69 319.67 -5.73Q322.49 -7.77 324.85 -9.89Q327.2 -12 328.83 -13.6Q330.46 -15.19 330.94 -15.62L331.81 -14.96Q331.19 -14.46 329.52 -12.79Q327.84 -11.12 325.34 -8.94Q322.85 -6.77 319.9 -4.71Q316.94 -2.65 313.79 -1.29Q310.63 0.08 307.6 0.08Z", "M336.13 0.08Q333.71 0.08 332.32 -1.02Q330.93 -2.12 331.13 -3.89Q331.48 -6.96 337.02 -11.31Q342.57 -15.66 351.79 -20.81Q347.45 -21.47 344.35 -22.12Q341.25 -22.77 339.43 -23.54Q338.4 -22 336.5 -19.77Q334.61 -17.54 331.77 -14.96Q329.84 -13.16 328.89 -12.43Q327.94 -11.69 327.6 -11.56Q327.27 -11.43 327.21 -11.35Q327.08 -11.31 327.09 -11.58Q327.1 -11.85 327.16 -12Q327.17 -12.16 327.89 -12.73Q328.6 -13.31 330.94 -15.62Q333.37 -18.04 335.3 -20.23Q337.23 -22.43 338.33 -24.08Q336.87 -24.97 336.73 -26.04Q336.59 -27.89 337.93 -29.39Q339.26 -30.89 341.12 -30.89Q343.41 -30.89 343.21 -29.12Q343.12 -28.24 342.66 -27.62Q342.2 -27 341.75 -26.43Q340.88 -25.62 340.74 -24.39Q340.69 -24 342.14 -23.56Q343.58 -23.12 345.72 -22.72Q347.85 -22.31 349.94 -22.02Q352.02 -21.73 353.23 -21.66Q354.04 -21.62 354.21 -21.41Q354.38 -21.2 354.37 -21.08Q354.33 -20.7 352.97 -19.81Q350.42 -18.2 347.65 -15.91Q344.89 -13.62 342.45 -11.17Q340.02 -8.73 338.43 -6.58Q336.85 -4.42 336.7 -3.04Q336.49 -1.23 338.14 -1.23Q340.25 -1.23 342.9 -2.5Q345.55 -3.77 348.34 -5.69Q351.13 -7.62 353.63 -9.67Q356.13 -11.73 357.96 -13.37Q359.78 -15 360.5 -15.62L361.29 -14.96Q360.25 -14.16 358.3 -12.41Q356.35 -10.66 353.78 -8.52Q351.21 -6.39 348.24 -4.42Q345.28 -2.46 342.19 -1.19Q339.11 0.08 336.13 0.08Z", "M382.15 -33.7Q380.94 -33.7 380.31 -34.37Q379.67 -35.04 379.79 -36.08Q379.94 -37.43 381.34 -38.56Q382.74 -39.7 384.51 -39.7Q385.72 -39.7 386.36 -38.99Q386.99 -38.28 386.88 -37.28Q386.72 -35.85 385.24 -34.78Q383.75 -33.7 382.15 -33.7ZM356.27 0.08Q353.64 0.08 352.11 -0.79Q350.59 -1.65 350.75 -3.12Q350.88 -4.27 351.7 -5.79Q352.52 -7.31 354.63 -9.77Q356.75 -12.23 360.71 -16.18Q364.68 -20.12 371.1 -26.08Q371.48 -26.04 372.95 -26Q374.41 -25.97 375.23 -25.97Q375.97 -25.97 376.34 -25.99Q376.71 -26 377.06 -26.04Q370 -19.43 365.53 -15.16Q361.05 -10.89 358.6 -8.35Q356.16 -5.81 355.18 -4.46Q354.21 -3.12 354.12 -2.31Q354.01 -1.31 355.2 -1.15Q356.39 -1 357.13 -1Q359.46 -1 362.39 -2.4Q365.31 -3.81 368.29 -5.9Q371.27 -8 373.87 -10.16Q376.47 -12.31 378.15 -13.87Q379.84 -15.43 380.13 -15.66L380.91 -14.96Q380.39 -14.5 378.6 -12.85Q376.82 -11.19 374.19 -9.02Q371.57 -6.85 368.51 -4.77Q365.44 -2.69 362.28 -1.31Q359.12 0.08 356.27 0.08Z", "M375.8 0.88Q374.46 0.88 372.38 0.58Q370.3 0.27 368.75 -0.73Q367.19 -1.73 367.43 -3.85Q367.65 -5.77 369.11 -7.02Q370.57 -8.27 372.23 -8.89Q373.9 -9.5 374.68 -9.5Q376.45 -9.5 376.29 -8.04Q376.18 -7.42 375.19 -6.91Q374.2 -6.39 373.08 -6.39Q372.56 -6.39 372.1 -6.71Q371.64 -7.04 371.35 -7.19Q370.83 -6.77 369.76 -5.94Q368.7 -5.12 368.55 -3.81Q368.39 -2.35 369.63 -1.63Q370.86 -0.92 372.48 -0.71Q374.1 -0.5 374.97 -0.5Q376.78 -0.5 379.65 -1.79Q382.52 -3.08 385.21 -6.12Q387.91 -9.16 389.19 -14.39Q389.61 -16.23 390.18 -19.5Q390.74 -22.77 392.24 -25.77Q392.3 -25.89 392.32 -26.12Q390.48 -24.31 388.34 -22.23Q386.21 -20.16 384.24 -18.23Q382.27 -16.31 380.87 -14.96Q379.9 -14.04 379.48 -13.77Q379.06 -13.5 379.11 -13.5Q379.06 -13.5 378.78 -13.48Q378.5 -13.46 378.35 -13.73Q378.29 -13.93 378.85 -14.46Q379.4 -15 380.04 -15.62Q381.14 -16.62 383.46 -18.81Q385.78 -21 388.38 -23.5Q390.97 -26 392.87 -27.93Q393.26 -29.08 393.88 -30.01Q394.51 -30.93 395.46 -30.93Q397.19 -30.93 397.04 -29.66Q396.92 -28.93 394.75 -26.93Q393.44 -25.7 393.32 -25.33Q393.19 -24.97 393.12 -24.39Q392.92 -23 393.06 -20.95Q393.2 -18.89 393.38 -16.64Q393.56 -14.39 393.46 -12.35Q393.24 -9.31 392.09 -7.08Q392.77 -7 393.24 -7Q394.63 -7 396.55 -8.12Q398.47 -9.23 400.41 -10.77Q402.36 -12.31 403.83 -13.69Q405.3 -15.08 405.8 -15.62L406.67 -14.96Q405.86 -14.27 404.27 -12.83Q402.68 -11.39 400.69 -9.83Q398.7 -8.27 396.7 -7.17Q394.7 -6.08 393.01 -6.08Q392.62 -6.08 392.28 -6.1Q391.94 -6.12 391.59 -6.15Q389.11 -2.15 384.97 -0.63Q380.82 0.88 375.8 0.88Z", "M401.05 0.08Q398.67 0.08 397.58 -0.77Q396.49 -1.62 396.63 -2.92Q396.75 -3.96 397.17 -4.98Q397.58 -6 398.76 -7.58Q399.93 -9.16 402.26 -11.83Q404.59 -14.5 408.54 -18.85L421.26 -32.81H417.84Q416.55 -32.81 416.6 -33.31Q416.67 -33.93 418.31 -33.93H422.25L431.37 -43.93Q431.92 -43.85 432.84 -43.8Q433.77 -43.74 435.5 -43.78Q436.36 -43.78 437.38 -43.93L427.91 -33.93H439.06Q440.27 -33.93 440.21 -33.39Q440.15 -32.81 439.07 -32.81H426.83L413.88 -19.12Q409.28 -14.27 406.46 -11.16Q403.65 -8.04 402.17 -6.23Q400.69 -4.42 400.14 -3.54Q399.59 -2.65 399.54 -2.23Q399.41 -1.08 401.56 -1Q404.55 -1.04 407.92 -2.75Q411.29 -4.46 414.5 -6.94Q417.72 -9.42 420.33 -11.83Q422.93 -14.23 424.38 -15.62L425.26 -14.96Q423.86 -13.66 421.16 -11.19Q418.47 -8.73 415.04 -6.14Q411.61 -3.54 408 -1.73Q404.38 0.08 401.05 0.08Z", "M464.06 0.19Q461.72 0.19 460.09 -0.63Q458.45 -1.46 458.6 -2.81Q458.72 -3.85 459.46 -5.27Q460.21 -6.69 462.52 -9.17Q464.83 -11.66 469.54 -15.89Q473.29 -19.31 474.84 -21.2Q476.4 -23.08 476.5 -24Q476.56 -24.54 476.13 -24.97Q475.7 -25.39 474.45 -25.39Q473.41 -25.39 471.74 -24.73Q470.07 -24.08 467.05 -22.2Q463.42 -19.93 458.4 -15.79Q453.37 -11.66 447.14 -5.42L442.59 -0.73Q441.58 -0.92 440.15 -0.92Q438.64 -0.92 437.56 -0.79Q436.49 -0.65 436 -0.54Q438.86 -3.31 440.44 -4.85Q442.02 -6.39 442.97 -7.33Q443.91 -8.27 444.79 -9.17Q445.67 -10.08 447.09 -11.54Q448.51 -13 451.1 -15.69Q453.94 -18.62 455.36 -20.29Q456.78 -21.97 457.31 -22.83Q457.84 -23.7 457.89 -24.2Q458.03 -25.39 455.91 -25.39Q454.83 -25.39 452.94 -24.72Q451.05 -24.04 448.15 -22.16Q444.93 -20.04 439.95 -15.89Q434.97 -11.73 428.47 -5.42L423.92 -0.73Q423.33 -0.85 422.71 -0.88Q422.08 -0.92 421.48 -0.92Q419.92 -0.92 418.85 -0.79Q417.77 -0.65 417.33 -0.54Q422.87 -6.77 426.57 -10.87Q430.27 -14.96 432.52 -17.43Q434.76 -19.89 435.88 -21.18Q436.99 -22.47 437.4 -23.02Q437.81 -23.58 437.89 -23.93Q438.11 -25.04 437.07 -25.04Q436.46 -25.04 435.05 -23.97Q433.63 -22.89 431.83 -21.27Q430.02 -19.66 428.27 -17.95Q426.53 -16.23 425.22 -14.96Q424.9 -14.81 424.46 -15.16Q424.24 -15.5 424.38 -15.62Q425.77 -16.81 427.55 -18.6Q429.33 -20.39 431.26 -22.18Q433.19 -23.97 435.14 -25.16Q437.09 -26.35 438.77 -26.35Q440.02 -26.35 441.2 -25.87Q442.38 -25.39 441.96 -23.58Q441.85 -22.97 441.35 -22.02Q440.86 -21.08 439.53 -19.62L429.19 -8.39L429.36 -7.96Q436.11 -14.19 440.73 -17.98Q445.35 -21.77 448.17 -23.43Q450.86 -25.12 452.81 -25.74Q454.76 -26.35 456.49 -26.35Q459.26 -26.35 460.31 -25.14Q461.36 -23.93 461.11 -22.47Q460.87 -21.08 460.36 -19.96Q459.84 -18.85 458.2 -16.89Q462.34 -20.31 465.56 -22.47Q469.07 -24.81 471.21 -25.58Q473.35 -26.35 475.12 -26.35Q477.93 -26.35 478.94 -25.14Q479.95 -23.93 479.74 -22.47Q479.53 -20.93 478.18 -18.79Q476.84 -16.66 473.83 -13.48Q470.81 -10.31 465.49 -5.65Q463.01 -3.58 462.51 -2.98Q462.01 -2.39 461.96 -1.88L461.65 -1.85Q461.55 -0.92 464.7 -0.92Q466.82 -0.92 469.48 -2.27Q472.13 -3.62 474.89 -5.65Q477.65 -7.69 480.09 -9.83Q482.54 -11.96 484.23 -13.58Q485.93 -15.19 486.41 -15.62L487.24 -14.96Q486.67 -14.46 484.9 -12.79Q483.13 -11.12 480.6 -8.94Q478.06 -6.77 475.15 -4.67Q472.23 -2.58 469.36 -1.19Q466.48 0.19 464.06 0.19Z", "M484.25 0.08Q481.49 0.08 480.36 -1.27Q479.24 -2.62 479.5 -4.96Q479.79 -7.54 481.35 -10.46Q482.91 -13.39 486.09 -16.27Q492.6 -22.31 497.91 -24.33Q503.22 -26.35 507.67 -26.35Q509.92 -26.35 511.38 -25.5Q512.84 -24.66 512.67 -23.2Q512.55 -22.08 511.9 -20.93Q513.45 -22.39 514.54 -23.48Q515.64 -24.58 516.66 -25.58Q517.75 -25.27 519.22 -25.27Q519.82 -25.27 520.86 -25.31Q521.91 -25.35 522.48 -25.43L506.16 -9.81Q503.06 -6.89 501.64 -5.06Q500.23 -3.23 500.12 -2.23Q499.98 -1 501.32 -1Q503.65 -1 506.3 -2.21Q508.94 -3.42 511.57 -5.33Q514.21 -7.23 516.56 -9.29Q518.91 -11.35 520.72 -13.1Q522.54 -14.85 523.5 -15.69L524.29 -15.04Q523.23 -14.08 521.3 -12.27Q519.37 -10.46 516.9 -8.35Q514.44 -6.23 511.65 -4.31Q508.87 -2.39 506.03 -1.15Q503.19 0.08 500.55 0.08Q496.23 0.08 496.49 -2.31Q496.59 -3.19 497.06 -4.1Q497.53 -5 498.82 -6.44Q500.1 -7.89 502.62 -10.31L502.21 -10.46Q496.29 -4.69 491.55 -2.31Q486.8 0.08 484.25 0.08ZM484.56 -1.08Q487.32 -1.08 492.18 -3.94Q497.04 -6.81 504.15 -13.5Q505.31 -14.62 506.31 -15.58Q507.3 -16.54 508.22 -17.39Q509.36 -18.73 510.33 -20.2Q511.29 -21.66 511.42 -22.85Q511.56 -24.04 510.67 -24.6Q509.78 -25.16 508.66 -25.16Q506.54 -25.16 501.5 -22.45Q496.46 -19.73 490.13 -13.77Q486.5 -10.31 484.77 -7.62Q483.04 -4.92 482.84 -3.08Q482.61 -1.08 484.56 -1.08Z", "M519.13 0.88Q517.79 0.88 515.71 0.58Q513.62 0.27 512.07 -0.73Q510.52 -1.73 510.76 -3.85Q510.97 -5.77 512.43 -7.02Q513.89 -8.27 515.56 -8.89Q517.23 -9.5 518.01 -9.5Q519.78 -9.5 519.61 -8.04Q519.5 -7.42 518.51 -6.91Q517.53 -6.39 516.4 -6.39Q515.88 -6.39 515.42 -6.71Q514.96 -7.04 514.68 -7.19Q514.16 -6.77 513.09 -5.94Q512.02 -5.12 511.88 -3.81Q511.71 -2.35 512.95 -1.63Q514.19 -0.92 515.81 -0.71Q517.43 -0.5 518.29 -0.5Q520.11 -0.5 522.98 -1.79Q525.84 -3.08 528.54 -6.12Q531.24 -9.16 532.52 -14.39Q532.94 -16.23 533.5 -19.5Q534.06 -22.77 535.57 -25.77Q535.62 -25.89 535.65 -26.12Q533.8 -24.31 531.67 -22.23Q529.53 -20.16 527.57 -18.23Q525.6 -16.31 524.2 -14.96Q523.23 -14.04 522.81 -13.77Q522.39 -13.5 522.43 -13.5Q522.39 -13.5 522.11 -13.48Q521.82 -13.46 521.68 -13.73Q521.62 -13.93 522.17 -14.46Q522.73 -15 523.36 -15.62Q524.47 -16.62 526.79 -18.81Q529.11 -21 531.7 -23.5Q534.3 -26 536.2 -27.93Q536.59 -29.08 537.21 -30.01Q537.83 -30.93 538.78 -30.93Q540.51 -30.93 540.37 -29.66Q540.24 -28.93 538.07 -26.93Q536.77 -25.7 536.64 -25.33Q536.51 -24.97 536.45 -24.39Q536.25 -23 536.39 -20.95Q536.52 -18.89 536.7 -16.64Q536.88 -14.39 536.78 -12.35Q536.57 -9.31 535.41 -7.08Q536.1 -7 536.57 -7Q537.95 -7 539.87 -8.12Q541.79 -9.23 543.74 -10.77Q545.68 -12.31 547.16 -13.69Q548.63 -15.08 549.12 -15.62L550 -14.96Q549.19 -14.27 547.6 -12.83Q546.01 -11.39 544.02 -9.83Q542.03 -8.27 540.03 -7.17Q538.02 -6.08 536.34 -6.08Q535.95 -6.08 535.6 -6.1Q535.26 -6.12 534.92 -6.15Q532.44 -2.15 528.29 -0.63Q524.14 0.88 519.13 0.88Z"];
+  const inscription = new Path2D();
+  for (const outline of outlines) inscription.addPath(new Path2D(outline));
+  const width = 550;
+  const pad = 22;
+  const top = -92;
+  const height = 134;
+  const ratio = 2.5;
+  const sprite = document.createElement('canvas');
+  sprite.width = (width + pad * 2) * ratio;
+  sprite.height = height * ratio;
+  const ink = sprite.getContext('2d');
+  ink.setTransform(ratio, 0, 0, ratio, pad * ratio, -top * ratio);
+
+  // A narrow edge and a diffuse shadow preserve the finest strokes over the particle rings.
+  ink.lineWidth = 0.32;
+  ink.lineJoin = 'round';
+  ink.strokeStyle = 'rgba(221,237,251,.72)';
+  ink.shadowColor = 'rgba(5,14,29,.89)';
+  ink.shadowBlur = 10 * ratio;
+  ink.shadowOffsetY = 2 * ratio;
+  ink.stroke(inscription);
+  ink.shadowColor = 'transparent';
+
+  const silver = ink.createLinearGradient(0, -67, 0, 17);
+  silver.addColorStop(0, '#f4f9ff');
+  silver.addColorStop(0.43, '#edf3fa');
+  silver.addColorStop(1, '#cedeea');
+  ink.fillStyle = silver;
+  ink.fill(inscription);
+
+  return function drawGreeting(context, time, scale, options = {}) {
+    const start = options.start ?? 5.52;
+    const duration = Math.max(0.01, options.duration ?? 1.55);
+    const center = options.center ?? 800;
+    const baseline = options.baseline ?? 839;
+    const size = (options.width ?? width) / width;
+    const reveal = Math.max(0, Math.min(1, (time - start) / duration));
+    if (reveal === 0) return;
+
+    const opacity = reveal * reveal * (3 - 2 * reveal);
+    context.save();
+    context.translate(center - width * size / 2, baseline + 7 * (1 - reveal) ** 3);
+    context.scale(size, size);
+    context.globalAlpha = opacity * 0.98;
+    context.shadowColor = 'rgba(152,202,245,.36)';
+    context.shadowBlur = 12 * scale * size;
+    context.drawImage(sprite, -pad, top, width + pad * 2, height);
+    context.restore();
+  };
+}
+
+function createOverlay(canvas, options = {}) {
+  const context = canvas.getContext('2d', { alpha: true });
+  const width = 1600;
+  const height = 900;
+  const titleY = options.titleY ?? 846;
+  const titleAt = options.titleAt ?? 4.82;
+  const fullTurn = Math.PI * 2;
+  const drawBaubles = createVintageBaubles();
+  const drawDecor = createChristmasDecor();
+  const drawStar = createRadiantStar();
+  const drawGreeting = createGreeting();
+
+  const random = seededRandom(48151);
+
+  const distantStars = Array.from({ length: 142 }, () => ({
+    x: random() * width,
+    y: random() * height,
+    radius: 0.33 + 1.04 * random() ** 2.6,
+    light: 0.12 + random() * 0.46,
+    phase: fullTurn * random(),
+    speed: 0.28 + random() * 1.1,
+  }));
+
+  const gusts = Array.from({ length: 7 }, () => ({
+    x: random() * width, y: random() * height, speed: 16 + random() * 16, drift: 5 + random() * 8,
+  }));
+  const snow = Array.from({ length: options.snowCount ?? 122 }, (_, index) => {
+    const depth = random() ** 1.5;
+    const gust = index % 3 === 0 ? gusts[Math.floor(index / 3) % gusts.length] : null;
+    return {
+      x: gust ? (gust.x + (random() + random() - 1) * 129 + width) % width : width * random(),
+      y: gust ? (gust.y + (random() + random() - 1) * 60 + height) % height : (height + 40) * random(),
+      radius: 0.42 + depth * 2.38,
+      speed: gust ? gust.speed + depth * 6 : 8 + 31 * depth,
+      drift: gust ? gust.drift + depth * 3 : 3 + depth * 11,
+      sway: 6 + depth * 24,
+      phase: fullTurn * random(),
+      frequency: 0.35 + 0.35 * random(),
+      light: 0.16 + 0.42 * depth * (0.5 + random() * 0.5),
+      crystal: depth > 0.7 && index % 7 === 0,
+    };
+  });
+
+  const foreground = Array.from({ length: 11 }, () => ({
+    x: random() * width,
+    y: random() * height,
+    radius: 4.2 + random() * 6.2,
+    speed: 24 + random() * 25,
+    phase: random() * fullTurn,
+  }));
+  const snowGlow = document.createElement('canvas');
+  snowGlow.width = snowGlow.height = 64;
+  const snowContext = snowGlow.getContext('2d');
+  const snowGradient = snowContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+  snowGradient.addColorStop(0, 'rgba(243,251,255,.88)');
+  snowGradient.addColorStop(.35, 'rgba(198,225,244,.55)');
+  snowGradient.addColorStop(1, 'rgba(175,211,238,0)');
+  snowContext.fillStyle = snowGradient;
+  snowContext.fillRect(0, 0, 64, 64);
+
+  function drawSnow(time) {
+    context.fillStyle = '#d7ebf9';
+    for (const star of distantStars) {
+      context.globalAlpha = star.light * (0.76 + 0.24 * Math.sin(time * star.speed + star.phase));
+      context.beginPath();
+      context.arc(star.x, star.y, star.radius, 0, fullTurn);
+      context.fill();
+    }
+
+    for (const flake of snow) {
+      const x = (flake.x + time * flake.drift + Math.sin(flake.phase + time * flake.frequency) * flake.sway + width) % (width + 40);
+      const y = (flake.y + time * flake.speed) % (height + 40) - 20;
+      const alpha = flake.light * (0.78 + 0.22 * Math.sin(time * 0.86 + flake.phase));
+      const radius = flake.radius;
+      if (flake.crystal) {
+        context.globalAlpha = alpha * 0.75;
+        context.lineWidth = 0.58;
+        context.strokeStyle = '#d5e7f5';
+        context.beginPath();
+        for (let branch = 0; branch < 3; branch++) {
+          const angle = flake.phase + time * 0.28 + branch * Math.PI / 3;
+          const dx = Math.cos(angle) * radius * 1.76;
+          const dy = Math.sin(angle) * radius * 1.76;
+          context.moveTo(x - dx, y - dy);
+          context.lineTo(x + dx, y + dy);
+        }
+        context.stroke();
+      }
+      if (radius > 1.42) {
+        context.globalAlpha = alpha * 0.16;
+        context.beginPath();
+        context.arc(x, y, radius * 1.65, 0, fullTurn);
+        context.fill();
+      }
+      context.globalAlpha = alpha;
+      context.beginPath();
+      context.arc(x, y, radius * 0.76, 0, fullTurn);
+      context.fill();
+    }
+    for (const flake of foreground) {
+      const radius = flake.radius;
+      const x = (flake.x + time * 6 + 30 * Math.sin(flake.phase + time * .35)) % width;
+      const y = (flake.y + time * flake.speed) % (height + 34) - 17;
+      context.globalAlpha = .34 + .12 * Math.sin(time * 1.17 + flake.phase);
+      context.drawImage(snowGlow, x - radius, y - radius, radius * 2, radius * 2);
+    }
+    context.globalAlpha = 1;
+  }
+
+  return function draw(time, camera, opening) {
+    if (!context) return;
+    const scaleX = canvas.width / width;
+    const scaleY = canvas.height / height;
+    context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    context.clearRect(0, 0, width, height);
+    drawBaubles(context, time, camera);
+    drawDecor(context, time, camera);
+    drawSnow(time);
+    drawStar(context, time, opening.star, camera);
+    drawGreeting(context, time, scaleY, { start: titleAt, duration: 1.50, baseline: titleY, width: 550 });
+  };
+}
+
+const stage = document.querySelector('.stage');
+const accents = document.querySelector('#accents');
+const arctic = document.querySelector('#arctic');
+let canvas = document.querySelector('#scene');
+const qa = new URLSearchParams(location.search).get('qa');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const particles = makeTree(SETTINGS.treeParticles, SETTINGS.lowerCanopyParticles, SETTINGS.upperCanopyParticles);
+const rings = makeRings(SETTINGS.groundParticles);
+const backdrop = createArcticBackdrop(arctic);
+const drawOverlay = createOverlay(accents, { titleAt: SETTINGS.phases.title, snowCount: 229, titleY: 839 });
+let scene;
+let elapsed = 0;
+let lastStamp;
+let frozen = qa !== null;
+let pending = 0;
+
+function useCanvas() {
+  const replacement = canvas.cloneNode();
+  canvas.replaceWith(replacement);
+  canvas = replacement;
+  scene = createCanvasScene(canvas, particles, rings);
+  stage.dataset.renderer = 'canvas2d';
+}
+
+function fit() {
+  const box = stage.getBoundingClientRect();
+  const ratio = Math.min(devicePixelRatio || 1, 2, SETTINGS.maxRenderHeight / Math.max(1, box.height));
+  const height = Math.max(2, Math.round(box.height * ratio));
+  const width = Math.max(2, Math.round(box.width * ratio));
+  if (canvas.width === width && canvas.height === height && accents.width === width && accents.height === height) return;
+  canvas.width = accents.width = arctic.width = width;
+  canvas.height = accents.height = arctic.height = height;
+  scene.resize();
+}
+
+try {
+  if (qa !== 'canvas') scene = createWebGLScene(canvas, particles, rings);
+  if (scene) {
+    stage.dataset.renderer = 'webgl2';
+    canvas.addEventListener('webglcontextlost', () => {
+      useCanvas();
+      fit();
+      paint(elapsed);
+    }, { once: true });
+  } else {
+    useCanvas();
+  }
+  fit();
+} catch (error) {
+  console.warn('WebGL initialization failed. Using the Canvas renderer.', error.message);
+  useCanvas();
+  fit();
+}
+
+function paint(time) {
+  const opening = sampleOpening(time);
+  const camera = cameraAt(time, reducedMotion.matches);
+  backdrop.draw(time);
+  // A smaller shift of the distant shore gives the low shot depth.
+  const parallax = 1 - smooth(SETTINGS.phases.ribbonStart, SETTINGS.phases.crown, time);
+  arctic.style.transform = parallax && !reducedMotion.matches
+    ? `translate(${(camera.shiftX * 7).toFixed(3)}%, ${(camera.shiftY * 4).toFixed(3)}%) scale(${(1 + .068 * parallax).toFixed(4)})` : '';
+  scene.draw(time, camera, opening);
+  drawOverlay(time, camera, opening);
+}
+
+function frame(stamp) {
+  pending = 0;
+  if (frozen || reducedMotion.matches) return;
+  if (lastStamp !== undefined) elapsed += Math.min(.06, (stamp - lastStamp) / 1000);
+  lastStamp = stamp;
+  paint(elapsed);
+  pending = requestAnimationFrame(frame);
+}
+
+function resume() {
+  if (pending) cancelAnimationFrame(pending);
+  pending = 0;
+  lastStamp = undefined;
+  if (frozen) return;
+  if (reducedMotion.matches) {
+    elapsed = 10.4;
+    paint(elapsed);
+  } else {
+    pending = requestAnimationFrame(frame);
+  }
+}
+
+new ResizeObserver(() => {
+  fit();
+  paint(elapsed);
+}).observe(stage);
+window.addEventListener('resize', () => {
+  fit();
+  paint(elapsed);
+}, { passive: true });
+document.addEventListener('visibilitychange', () => { lastStamp = undefined; });
+reducedMotion.addEventListener('change', resume);
+
+// The test view uses the ordinary render path at a fixed time.
+if (qa !== null) {
+  window.__openingState = (seconds) => {
+    const time = Math.max(0, seconds);
+    const opening = sampleOpening(time);
+    const camera = cameraAt(time, reducedMotion.matches);
+    const screenStar = projectScenePoint(camera, opening.star.x, opening.star.y, opening.star.z);
+    return {
+      ...opening,
+      screenStar: { x: (screenStar.x + 1) * 800, y: (1 - screenStar.y) * 450, scale: screenStar.scale },
+      touches: lakeTouches.map((touch) => ({ at: touch.at, pulse: ripplePulse(time - touch.at) })),
+      camera,
+      decor: smooth(SETTINGS.phases.decor, SETTINGS.phases.decor + 1.1, time),
+      title: smooth(SETTINGS.phases.title, SETTINGS.phases.title + 1.5, time),
+    };
+  };
+  window.__christmasFrame = (seconds) => {
+    elapsed = Math.max(0, seconds);
+    for (const animation of stage.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = elapsed * 1000;
+    }
+    paint(elapsed);
+  };
+}
+
+paint(elapsed);
+resume();
+  </script>
+</body>
+</html>
