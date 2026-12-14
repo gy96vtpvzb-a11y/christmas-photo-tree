@@ -22,4 +22,4 @@
 - 改任何版本都要和定版一致，以现有代码为基底改，不要手写简化版；交付前桌面+手机竖屏都看动画播完的最终帧。
 - Worker 返回 gzip 内容时不要手动设 content-encoding 头（会被边缘剥掉导致满屏乱码），用 DecompressionStream 解压后返回纯 HTML。
 
-注：本仓库未包含 defaults/ 的 12 张默认图原文件（图片二进制），但 static-version.html 内已 base64 内嵌这 12 张图，可从中提取；线上 R2 的 site/default/ 也有。代码本身完整。
+注：defaults/ 含 12 张默认图原文件，仓库可单独完整部署。
